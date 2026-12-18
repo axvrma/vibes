@@ -173,6 +173,13 @@
           ><span class="workspace-badge">VIBES <span>2.3</span></span>
         </div>
       </header>
+      <nav class="workspace-tabs" aria-label="Collection navigation">
+        @for (link of collectionLinks.slice(0, 4); track link.path) {
+          <a [routerLink]="link.path" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{exact: link.exact}">
+            <ng-icon hlm [name]="link.icon" size="sm" /><span>{{ link.label === 'Media Libraries' ? 'Libraries' : link.label }}</span>
+          </a>
+        }
+      </nav>
       <main #content id="main-content" tabindex="-1" class="main-content">
         <div class="page-container">
           <ng-container *ngTemplateOutlet="appNotices" /><router-outlet />

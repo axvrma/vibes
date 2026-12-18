@@ -81,3 +81,37 @@ describe('management validation',()=>{
   const result=await request(app).patch('/api/videos/bulk').set('Authorization',`Bearer ${admin}`).send({ids:['v0','no-such-video'],categoryId:null});expect(result.status).toBe(404);expect(videoRepo.getById('v0')!.category_id).toBe(before);
  });
 });
+
+describe('saved collection and resilient streaming', () => {
+ it('keeps bookmarks separate from likes and isolates them by user', async () => {
+  const patch=(body:object)=>request(app).put('/api/videos/v2/state').set('Authorization',`Bearer ${admin}`).send(body);
+  expect((await patch({saved:true})).status).toBe(200);
+  expect(stateRepo.getState('admin','v2')).toMatchObject({saved:1,liked:0});
+  expect((await get('/api/videos?collection=saved')).body.videos.map((v:any)=>v.id)).toContain('v2');
+  expect((await get('/api/videos?collection=saved',viewer)).body.videos).toHaveLength(0);
+  await patch({note:'Keep bookmark',progress_seconds:3,liked:true});
+  expect(stateRepo.getState('admin','v2')).toMatchObject({saved:1,liked:1,note:'Keep bookmark',progress_seconds:3});
+  await patch({saved:false});
+  expect(stateRepo.getState('admin','v2')).toMatchObject({saved:0,liked:1});
+  expect((await get('/api/videos?collection=saved')).body.videos).toHaveLength(0);
+  expect((await patch({saved:1})).status).toBe(400);
+ });
+ it('handles HEAD, stale If-Range, missing files and oversized ranges', async () => {
+  const head=await request(app).head('/api/videos/v0/stream').set('Authorization',`Bearer ${admin}`);
+  expect(head.status).toBe(200); expect(head.headers['content-length']).toBe('10'); expect(head.text).toBeUndefined();
+  const current=await get('/api/videos/v0/stream').set('Range','bytes=1-3').set('If-Range',head.headers.etag);
+  expect(current.status).toBe(206);
+  expect((await get('/api/videos/v0/stream').set('Range','bytes=1-3').set('If-Range','"stale"')).status).toBe(200);
+  for(const range of ['bytes=-999999999999999999999','bytes=0-999999999999999999999']) expect((await get('/api/videos/v0/stream').set('Range',range)).status).toBe(416);
+  expect((await get('/api/videos/v3/stream')).status).toBe(404);
+ });
+ it('gives stream range requests a bounded session lifetime without granting broader access', async () => {
+  const issued=await request(app).post('/api/videos/v0/media-ticket').set('Authorization',`Bearer ${admin}`).send({kind:'stream'});
+  const ticket=new URL(`http://localhost${issued.body.url}`).searchParams.get('ticket')!;
+  const claims=jose.decodeJwt(ticket);
+  expect(claims.exp!-claims.iat!).toBe(1800);
+  expect(Date.parse(issued.body.expiresAt)-Date.now()).toBeGreaterThan(1790000);
+  const head=await request(app).head(issued.body.url).set('Range','bytes=2-3');
+  expect(head.status).toBe(206); expect(head.headers['content-range']).toBe('bytes 2-3/10');
+ });
+});

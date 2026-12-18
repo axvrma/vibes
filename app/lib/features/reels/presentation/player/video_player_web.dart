@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -22,39 +23,50 @@ class WebVideoController implements AdaptiveVideoController {
   Duration _duration = Duration.zero;
 
   final List<VoidCallback> _listeners = [];
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
 
   WebVideoController() {
-    _player.stream.playing.listen((playing) {
-      _isPlaying = playing;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.playing.listen((playing) {
+        _isPlaying = playing;
+        _notifyListeners();
+      }),
+    );
 
-    _player.stream.position.listen((position) {
-      _position = position;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.position.listen((position) {
+        _position = position;
+        _notifyListeners();
+      }),
+    );
 
-    _player.stream.duration.listen((duration) {
-      _duration = duration;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.duration.listen((duration) {
+        _duration = duration;
+        _notifyListeners();
+      }),
+    );
 
-    _player.stream.error.listen((error) {
-      final errorStr = error.toString();
-      if (errorStr.contains('The play() request was interrupted') ||
-          errorStr.contains('interact with the document first') ||
-          errorStr.contains('NotAllowedError')) {
-        return;
-      }
-      _hasError = true;
-      _errorDescription = errorStr;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.error.listen((error) {
+        final errorStr = error.toString();
+        if (errorStr.contains('The play() request was interrupted') ||
+            errorStr.contains('interact with the document first') ||
+            errorStr.contains('NotAllowedError')) {
+          return;
+        }
+        _hasError = true;
+        _errorDescription = errorStr;
+        _notifyListeners();
+      }),
+    );
 
-    _player.stream.buffering.listen((buffering) {
-      _isBuffering = buffering;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.buffering.listen((buffering) {
+        _isBuffering = buffering;
+        _notifyListeners();
+      }),
+    );
   }
 
   VideoController? get videoController => _videoController;
@@ -85,7 +97,9 @@ class WebVideoController implements AdaptiveVideoController {
     Object? file,
     Map<String, String>? headers,
   }) async {
-    _videoController = VideoController(_player);
+    _hasError = false;
+    _errorDescription = null;
+    _videoController ??= VideoController(_player);
     // Web does not support local files using dart:io File
     _initFuture = _player.open(
       Media(url.toString(), httpHeaders: headers),
@@ -99,6 +113,7 @@ class WebVideoController implements AdaptiveVideoController {
         _errorDescription = error.toString();
         _notifyListeners();
       }
+      rethrow;
     }
   }
 
@@ -159,7 +174,11 @@ class WebVideoController implements AdaptiveVideoController {
     if (_disposed) return;
     _disposed = true;
     _listeners.clear();
-    _player.dispose();
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _subscriptions.clear();
+    unawaited(_player.dispose());
   }
 
   @override

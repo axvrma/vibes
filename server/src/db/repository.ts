@@ -62,6 +62,7 @@ export interface VideoStateRecord {
   user_id: string;
   video_id: string;
   liked: number;
+  saved?: number;
   note: string;
   progress_seconds: number;
   updated_at: string;
@@ -264,15 +265,16 @@ export const stateRepo = {
 
   upsertState: (state: VideoStateRecord) => {
     const stmt = db.prepare(`
-      INSERT INTO user_video_state (user_id, video_id, liked, note, progress_seconds, updated_at)
-      VALUES (@user_id, @video_id, @liked, @note, @progress_seconds, @updated_at)
+      INSERT INTO user_video_state (user_id, video_id, liked, saved, note, progress_seconds, updated_at)
+      VALUES (@user_id, @video_id, @liked, @saved, @note, @progress_seconds, @updated_at)
       ON CONFLICT(user_id, video_id) DO UPDATE SET
         liked = excluded.liked,
+        saved = excluded.saved,
         note = excluded.note,
         progress_seconds = excluded.progress_seconds,
         updated_at = excluded.updated_at
     `);
-    return stmt.run(state);
+    return stmt.run({ ...state, saved: state.saved ?? 0 });
   }
 };
 

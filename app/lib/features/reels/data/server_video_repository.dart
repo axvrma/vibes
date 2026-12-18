@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../../core/config/settings_repository.dart';
@@ -52,6 +53,28 @@ class ServerVideoRepository implements VideoRepository {
                 return handler.resolve(cloneReq);
               }
             } catch (_) {}
+          }
+          final read =
+              e.requestOptions.method == 'GET' ||
+              e.requestOptions.path.endsWith('/media-ticket');
+          final transient =
+              [408, 429, 502, 503, 504].contains(e.response?.statusCode) ||
+              [
+                DioExceptionType.connectionError,
+                DioExceptionType.connectionTimeout,
+                DioExceptionType.receiveTimeout,
+              ].contains(e.type);
+          if (read &&
+              transient &&
+              e.requestOptions.extra['transportRetry'] != true &&
+              !CancelToken.isCancel(e)) {
+            e.requestOptions.extra['transportRetry'] = true;
+            await Future<void>.delayed(const Duration(milliseconds: 350));
+            try {
+              return handler.resolve(await _dio.fetch(e.requestOptions));
+            } on DioException catch (retryError) {
+              return handler.next(retryError);
+            }
           }
           return handler.next(e);
         },
@@ -111,6 +134,13 @@ class ServerVideoRepository implements VideoRepository {
           (json) => VideoItem.fromJson(Map<String, dynamic>.from(json), origin),
         )
         .toList();
+  }
+
+  Future<void> setSaved(String videoId, bool saved) async {
+    await _dio.put(
+      '${SettingsRepository().serverUrl}/videos/$videoId/state',
+      data: {'saved': saved},
+    );
   }
 
   Future<Uri> mediaUri(VideoItem video, String kind) async {

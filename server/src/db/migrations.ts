@@ -220,4 +220,9 @@ export function runMigrations(db: Database, dbPath: string) {
     CREATE INDEX videos_fingerprint ON videos(library_id, fingerprint);
   `, true);
 
+  applyMigration('006_saved_videos', `
+    ALTER TABLE user_video_state ADD COLUMN saved INTEGER NOT NULL DEFAULT 0 CHECK(saved IN (0,1));
+    CREATE INDEX state_saved ON user_video_state(user_id, saved, video_id);
+  `, true);
+
 }

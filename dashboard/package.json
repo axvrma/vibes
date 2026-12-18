@@ -31,7 +31,8 @@
     "zone.js": "^0.15.1"
   },
   "devDependencies": {
-    "@angular/cli": "22.2.6",
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
     "@angular/compiler-cli": "22.2.4",
     "@ng-icons/core": "^29.10.0",
     "@ng-icons/lucide": "^29.10.0",
@@ -53,7 +54,6 @@
     "postcss": "^8.5.25",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "~6.0.3",
-    "@angular/build": "22.2.6"
+    "typescript": "~6.0.3"
   }
 }

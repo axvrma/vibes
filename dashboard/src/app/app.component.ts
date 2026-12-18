@@ -30,6 +30,7 @@ import {
 } from '@spartan-ng/helm/dropdown-menu';
 import { provideIcons } from '@ng-icons/core';
 import {
+  lucideBookmark,
   lucideClapperboard,
   lucideLayoutDashboard,
   lucideFolder,
@@ -66,6 +67,7 @@ import {
   ],
   providers: [
     provideIcons({
+      lucideBookmark,
       lucideClapperboard,
       lucideLayoutDashboard,
       lucideFolder,
@@ -114,6 +116,7 @@ export class AppComponent {
       icon: 'lucideClapperboard',
       exact: false,
     },
+    { path: '/dashboard/saved', label: 'Saved', icon: 'lucideBookmark', exact: false },
     {
       path: '/dashboard/libraries',
       label: 'Media Libraries',

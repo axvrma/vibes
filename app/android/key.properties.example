@@ -1,0 +1,6 @@
+# Copy to key.properties and fill locally. Never commit the populated file.
+# storeFile is absolute or relative to app/android/app/.
+storeFile=
+storePassword=
+keyAlias=
+keyPassword=

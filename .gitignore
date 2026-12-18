@@ -49,8 +49,22 @@ app.*.map.json
 !/data/.gitignore
 !/data/**/.gitkeep
 
-/server/.env
-/dashboard/.env
+# Local credentials and environment overrides (examples remain versioned).
+.env
+.env.*
+!.env.example
+
+# Android/Apple signing material, including copies outside app/android/.
+key.properties
+key.properties.*
+!key.properties.example
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.key
+*.mobileprovision
+
 /server/node_modules/
 /dashboard/node_modules/
 /server/dist/

@@ -61,6 +61,7 @@ export interface MediaVideo {
   availability: string;
   libraryId?: string;
   browserCompatible?: boolean;
+  state?: { saved: number; liked: number; note: string; progress_seconds: number };
 }
 export interface VideoPage {
   videos: MediaVideo[];

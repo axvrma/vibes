@@ -45,7 +45,7 @@ class VibesApp extends StatelessWidget {
       builder: (context, box, child) {
         final isDarkMode = box.get(
           SettingsRepository.keyIsDarkMode,
-          defaultValue: true,
+          defaultValue: false,
         );
         return MaterialApp(
           title: 'Vibes',
@@ -53,6 +53,24 @@ class VibesApp extends StatelessWidget {
           themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
           theme: _theme(Brightness.light),
           darkTheme: _theme(Brightness.dark),
+          builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: isDarkMode
+                  ? Brightness.light
+                  : Brightness.dark,
+              statusBarBrightness: isDarkMode
+                  ? Brightness.dark
+                  : Brightness.light,
+              systemNavigationBarColor: isDarkMode
+                  ? VibesTokens.darkBackground
+                  : VibesTokens.lightBackground,
+              systemNavigationBarIconBrightness: isDarkMode
+                  ? Brightness.light
+                  : Brightness.dark,
+            ),
+            child: child!,
+          ),
           home: const InitialRouteWidget(),
         );
       },
@@ -73,17 +91,64 @@ ThemeData _theme(Brightness brightness) {
     colorScheme: scheme.copyWith(
       onPrimary: dark ? VibesTokens.lightText : Colors.white,
       primary: dark ? VibesTokens.darkPrimary : VibesTokens.lightPrimary,
+      secondary: dark ? VibesTokens.darkSecondary : VibesTokens.lightSecondary,
+      surfaceContainerHighest: dark
+          ? VibesTokens.darkElevated
+          : VibesTokens.lightElevated,
+      outlineVariant: dark ? VibesTokens.darkBorder : VibesTokens.lightBorder,
+      onSurfaceVariant: dark ? VibesTokens.darkMuted : VibesTokens.lightMuted,
     ),
     fontFamily: 'Inter',
     scaffoldBackgroundColor: dark
         ? VibesTokens.darkBackground
         : VibesTokens.lightBackground,
     visualDensity: VisualDensity.standard,
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
+    appBarTheme: AppBarTheme(
+      backgroundColor: dark
+          ? VibesTokens.darkBackground
+          : VibesTokens.lightBackground,
+      surfaceTintColor: Colors.transparent,
+      centerTitle: false,
+    ),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: dark ? VibesTokens.darkSurface : VibesTokens.lightSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(
+          color: dark ? VibesTokens.darkBorder : VibesTokens.lightBorder,
+        ),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: dark ? VibesTokens.darkSurface : VibesTokens.lightSurface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(28),
+        borderSide: BorderSide(color: scheme.outlineVariant),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(28),
+        borderSide: BorderSide(
+          color: dark ? VibesTokens.darkBorder : VibesTokens.lightBorder,
+        ),
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        shape: const StadiumBorder(),
+      ),
     ),
   );
 }

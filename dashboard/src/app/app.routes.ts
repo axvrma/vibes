@@ -21,6 +21,7 @@ export const routes: Routes = [
       import('./pages/dashboard.page').then((m) => m.DashboardPage),
     canActivate: [authGuard],
   },
+  { path: 'dashboard/saved', title: 'Saved · Vibes', data: { collection: 'saved' }, loadComponent: () => import('./pages/dashboard.page').then(m => m.DashboardPage), canActivate: [authGuard] },
   {
     path: 'dashboard/libraries',
     title: 'Media Libraries · Vibes',

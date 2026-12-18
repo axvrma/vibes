@@ -48,6 +48,7 @@ class VideoItem {
           ? VideoState(
               videoId: json['id'],
               liked: json['state']['liked'] == 1,
+              saved: json['state']['saved'] == 1,
               note: json['state']['note'] ?? '',
               progressSeconds: (json['state']['progress_seconds'] ?? 0)
                   .toDouble(),
@@ -61,8 +62,8 @@ class VideoItem {
       id: json['id'],
       title: json['title'],
       // Strip out the prefix if any and append correctly
-      streamUrl: Uri.parse('$baseUrl${json['streamUrl']}'),
-      thumbnailUrl: Uri.parse('$baseUrl${json['thumbnailUrl']}'),
+      streamUrl: Uri.parse(baseUrl).resolve(json['streamUrl']),
+      thumbnailUrl: Uri.parse(baseUrl).resolve(json['thumbnailUrl']),
       tags: (json['tags'] as List? ?? [])
           .map((t) => VideoTag.fromJson(Map<String, dynamic>.from(t)))
           .toList(),
@@ -73,6 +74,33 @@ class VideoItem {
           : null,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'streamUrl': streamUrl.toString(),
+    'thumbnailUrl': thumbnailUrl.toString(),
+    'sizeBytes': sizeBytes,
+    'durationSeconds': durationSeconds,
+    'sourceType': sourceType,
+    'availability': availability,
+    if (category != null)
+      'category': {
+        'id': category!.id,
+        'name': category!.name,
+        'slug': category!.slug,
+        'color': category!.color,
+      },
+    'tags': tags
+        .map((t) => {'id': t.id, 'name': t.name, 'color': t.color})
+        .toList(),
+    'state': {
+      'liked': initialState?.liked == true ? 1 : 0,
+      'saved': initialState?.saved == true ? 1 : 0,
+      'note': initialState?.note ?? '',
+      'progress_seconds': initialState?.progressSeconds ?? 0,
+    },
+  };
 
   VideoItem copyWith({String? localPath}) {
     return VideoItem(

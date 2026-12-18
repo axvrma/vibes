@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpEvent, HttpRequest } from '@angular/common/http';
 import { environment } from '../../environments/environment';
-import { Observable, forkJoin, of, switchMap, map } from 'rxjs';
+import { Observable, forkJoin, of, switchMap, map, catchError } from 'rxjs';
 import { MediaLibrary, ScanJob, LibraryConfig, Overview, VideoPage } from './media.models';
 
 @Injectable({ providedIn: 'root' })
@@ -17,10 +17,11 @@ export class MediaApiService {
   getVideos(params: Record<string,string|number> = {}): Observable<VideoPage> {
     return this.http.get<VideoPage>(`${this.apiUrl}/videos`,{params}).pipe(switchMap(page=>{
       if(!page.videos.length) return of(page);
-      return forkJoin(page.videos.map(video=>this.mediaTicket(video.id,'thumbnail').pipe(map(ticket=>({...video,thumbnailUrl:ticket.url}))))).pipe(map(videos=>({...page,videos})));
+      return forkJoin(page.videos.map(video=>this.mediaTicket(video.id,'thumbnail').pipe(map(ticket=>({...video,thumbnailUrl:ticket.url})),catchError(()=>of({...video,thumbnailUrl:''}))))).pipe(map(videos=>({...page,videos})));
     }));
   }
   mediaTicket(id:string,kind:'stream'|'thumbnail') { return this.http.post<{url:string;expiresAt:string}>(`${this.apiUrl}/videos/${id}/media-ticket`,{kind}); }
+  setSaved(id:string,saved:boolean) { return this.http.put(`${this.apiUrl}/videos/${id}/state`,{saved}); }
   getLibraries() { return this.http.get<{libraries:MediaLibrary[]}>(`${this.apiUrl}/libraries`); }
   getMediaRoots() { return this.http.get<{roots:{id:string;path:string}[]}>(`${this.apiUrl}/media-roots`); }
   createLibrary(config:LibraryConfig) { return this.http.post(`${this.apiUrl}/libraries`,config); }

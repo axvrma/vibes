@@ -4,6 +4,9 @@ dist
 .dart_tool
 .git
 .env
+.env.*
+**/.env
+**/.env.*
 *.log
 data
 coverage

@@ -190,4 +190,51 @@ void main() {
       expect(uri.queryParameters, {'ticket': 'short'});
     },
   );
+  test(
+    'recovers transient media-ticket errors once and never retries state mutations',
+    () async {
+      var tickets = 0, writes = 0;
+      final transport = Transport((options) async {
+        if (options.path.endsWith('media-ticket')) {
+          if (++tickets == 1) return ResponseBody.fromString('{}', 503);
+          return ResponseBody.fromString(
+            '{"url":"/api/videos/v/stream?ticket=fresh"}',
+            200,
+            headers: {
+              Headers.contentTypeHeader: ['application/json'],
+            },
+          );
+        }
+        writes++;
+        return ResponseBody.fromString('{}', 503);
+      });
+      final repo = ServerVideoRepository(
+        dio: Dio()..httpClientAdapter = transport,
+        authRepo: auth,
+      );
+      final item = (await ServerVideoRepository(
+        dio: Dio()..httpClientAdapter = Transport((_) async => page()),
+        authRepo: auth,
+      ).getVideos()).single;
+      expect(
+        (await repo.mediaUri(item, 'stream')).queryParameters['ticket'],
+        'fresh',
+      );
+      expect(tickets, 2);
+      await expectLater(repo.setSaved('v', true), throwsA(isA<DioException>()));
+      expect(writes, 1);
+      expect(transport.requests.last.data, {'saved': true});
+    },
+  );
+  test('caps transient retries when the server stays unavailable', () async {
+    final transport = Transport(
+      (_) async => ResponseBody.fromString('{}', 503),
+    );
+    final repo = ServerVideoRepository(
+      dio: Dio()..httpClientAdapter = transport,
+      authRepo: auth,
+    );
+    await expectLater(repo.getVideos(), throwsA(isA<DioException>()));
+    expect(transport.requests.length, 2);
+  });
 }

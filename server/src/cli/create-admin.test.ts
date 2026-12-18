@@ -1,31 +1,32 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { spawn } from 'child_process';
+import { spawnSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import Database from 'better-sqlite3';
 
 describe('create-admin CLI', () => {
-  const dbPath = path.join(__dirname, '../../../data/test-admin.db');
+  let tempDir: string;
+  let dbPath: string;
 
   beforeAll(() => {
-    // Ensure test db directory exists
-    const dbDir = path.dirname(dbPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-admin-test-'));
+    dbPath = path.join(tempDir, 'test-admin.db');
   });
 
   beforeEach(() => {
-    if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
+    for (const suffix of ['', '-wal', '-shm']) {
+      fs.rmSync(dbPath + suffix, { force: true });
+    }
   });
 
   afterAll(() => {
-    if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
+    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   const runCLI = (inputs: string[]) => {
     const cliPath = path.join(__dirname, 'create-admin.ts');
-    return require('child_process').spawnSync('npx', ['tsx', cliPath], {
+    return spawnSync(process.execPath, ['--import', 'tsx', cliPath], {
       env: {
         ...process.env,
         DATABASE_PATH: dbPath,

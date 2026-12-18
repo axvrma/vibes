@@ -11,7 +11,7 @@ export const videoQuery = z.object({
   libraryId: z.string().optional(),
   source: z.enum(["upload", "external"]).optional(),
   availability: z.enum(["available", "missing", "unavailable"]).optional(),
-  collection: z.enum(["all", "favorites", "continue", "recent"]).default("all"),
+  collection: z.enum(["all", "favorites", "saved", "continue", "recent"]).default("all"),
   sort: z.enum(["newest", "oldest", "title", "size"]).default("newest"),
   includeUncategorized: z.enum(["true", "false"]).optional(),
 });
@@ -53,9 +53,9 @@ export function listVideos(user: AuthUser, query: unknown) {
     "EXISTS(SELECT 1 FROM video_tags vt WHERE vt.video_id=v.id AND vt.tag_id=?)",
     q.tagId,
   );
-  if (q.collection === "favorites") {
+  if (q.collection === "favorites" || q.collection === "saved") {
     where.push(
-      "EXISTS(SELECT 1 FROM user_video_state s WHERE s.video_id=v.id AND s.user_id=? AND s.liked=1)",
+      `EXISTS(SELECT 1 FROM user_video_state s WHERE s.video_id=v.id AND s.user_id=? AND s.${q.collection === "saved" ? "saved" : "liked"}=1)`,
     );
     params.push(user.id);
   }
@@ -85,9 +85,9 @@ export function listVideos(user: AuthUser, query: unknown) {
   const videos = _attachDetailsToVideos(rows).map((v) => {
     const state = db
       .prepare(
-        "SELECT liked,note,progress_seconds,updated_at FROM user_video_state WHERE user_id=? AND video_id=?",
+        "SELECT liked,saved,note,progress_seconds,updated_at FROM user_video_state WHERE user_id=? AND video_id=?",
       )
-      .get(user.id, v.id) || { liked: 0, note: "", progress_seconds: 0 };
+      .get(user.id, v.id) || { liked: 0, saved: 0, note: "", progress_seconds: 0 };
     return {
       id: v.id,
       title: v.title,

@@ -40,6 +40,21 @@ flutter run -d linux    # Linux
 ```
 *(When running natively on Mobile/Desktop, ensure your backend server is accessible and update `API_URL` if needed, defaults to `http://localhost:3000/api`)*
 
+## Android release signing
+
+Copy `android/key.properties.example` to `android/key.properties`, then fill in
+your keystore path, alias and passwords locally. `storeFile` can be an absolute
+path or a path relative to `android/app/`. Keep the keystore outside the checkout
+and back it up securely. Release builds use these properties; debug builds do not
+require them.
+
+Signing files and local `.env` files are ignored throughout the repository.
+Check `git status` before committing; ignore rules do not protect files already
+tracked or values pasted into source code. Never paste a password into Gradle.
+If signing material is confirmed to have been published, rotate/reset the exposed
+credential through the applicable distribution service and remove it from Git
+history; deleting the current file alone does not remove old copies.
+
 ## Production Deployment (Web)
 
 For the Dockerized Web deployment, the app is compiled with specific build arguments to ensure it routes cleanly through the NGINX API Gateway:

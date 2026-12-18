@@ -15,6 +15,8 @@ import '../domain/video_state.dart';
 import 'settings_screen.dart';
 import 'note_editor.dart';
 import 'library_screen.dart';
+import '../../../core/widgets/pill_navigation.dart';
+import '../data/saved_videos_repository.dart';
 import '../../auth/presentation/mode_selection_screen.dart';
 import '../../auth/data/auth_repository.dart';
 import 'player/adaptive_video_player.dart';
@@ -23,7 +25,9 @@ import 'package:audio_service/audio_service.dart';
 import '../../../core/services/audio_handler.dart';
 
 class VideoFeedScreen extends StatefulWidget {
-  const VideoFeedScreen({super.key});
+  final VideoRepository? repository;
+  final AdaptiveVideoController Function()? controllerFactory;
+  const VideoFeedScreen({super.key, this.repository, this.controllerFactory});
 
   @override
   State<VideoFeedScreen> createState() => _VideoFeedScreenState();
@@ -33,6 +37,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   VideoRepository _repository = ServerVideoRepository();
+  final _saved = SavedVideosRepository();
   List<VideoItem> _allVideos = [];
   List<VideoItem> _videos = [];
   List<String> _categories = ['All'];
@@ -45,6 +50,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
   bool _autoPlayBackground = false;
   String _statePrefix = 'video_';
   final Set<int> _ready = {};
+  final Map<String, int> _recoveryAttempts = {};
+  final Map<String, Duration> _resumePositions = {};
+  int _loadGeneration = 0;
+  final Map<int, Timer> _recoveryTimers = {};
+  final Map<int, Timer> _bufferingTimers = {};
   final Map<int, String> _initializationErrors = {};
   final Map<String, double> _downloadProgress = {};
   bool _loadingMore = false;
@@ -94,12 +104,19 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
     if (SettingsRepository().isLocalMode) {
       _repository = LocalVideoRepository();
     }
+    if (widget.repository != null) _repository = widget.repository!;
     _loadVideos();
   }
 
   @override
   void dispose() {
     _playbackEpoch++;
+    for (final timer in [
+      ..._recoveryTimers.values,
+      ..._bufferingTimers.values,
+    ]) {
+      timer.cancel();
+    }
     WidgetsBinding.instance.removeObserver(this);
     _persistProgress(_currentIndex);
     WakelockPlus.disable();
@@ -120,6 +137,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
   }
 
   Future<void> _loadVideos() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -129,8 +147,18 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
         final user = await AuthRepository().getUserId();
         _statePrefix = 'network_${SettingsRepository().serverUrl}_${user}_';
       }
+      await _saved.initialize();
+      final savedReadAt = DateTime.now();
+      final pendingSaved = _saved.pendingIds;
       final videos = await _repository.getVideos();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
+      await _saved.reconcile(
+        videos,
+        preserve: pendingSaved,
+        requestedAt: savedReadAt,
+      );
+      unawaited(_saved.syncPending());
+      if (!mounted || generation != _loadGeneration) return;
       final Set<String> uniqueCategories = {'All'};
       for (var v in videos) {
         if (v.category != null) {
@@ -157,7 +185,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
         );
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       if (e is DioException && [401, 403].contains(e.response?.statusCode)) {
         Navigator.pushReplacement(
           context,
@@ -173,6 +201,16 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
   }
 
   void _applyCategoryFilter() {
+    _playbackEpoch++;
+    for (final timer in [
+      ..._recoveryTimers.values,
+      ..._bufferingTimers.values,
+    ]) {
+      timer.cancel();
+    }
+    _recoveryTimers.clear();
+    _bufferingTimers.clear();
+    _recoveryAttempts.clear();
     if (_selectedCategory == 'All') {
       _videos = List.from(_allVideos);
     } else {
@@ -229,6 +267,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
         .where((k) => k < prev || k > next)
         .toList();
     for (int k in keysToRemove) {
+      _bufferingTimers.remove(k)?.cancel();
+      _recoveryTimers.remove(k)?.cancel();
       final oldController = _controllers[k];
       _controllers.remove(k);
       oldController?.pause();
@@ -299,17 +339,12 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
   Future<void> _initializeController(int index) async {
     final video = _videos[index];
 
+    final isNew = !_controllers.containsKey(index);
+    final controller = _controllers.putIfAbsent(
+      index,
+      widget.controllerFactory ?? createAdaptiveVideoController,
+    );
     try {
-      AdaptiveVideoController controller;
-      bool isNew = false;
-      if (_controllers.containsKey(index)) {
-        controller = _controllers[index]!;
-      } else {
-        controller = createAdaptiveVideoController();
-        _controllers[index] = controller;
-        isNew = true;
-      }
-
       // Load VideoState
       VideoState vState =
           video.initialState ??
@@ -333,12 +368,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
           );
         } catch (_) {}
       }
+      vState = vState.copyWith(saved: _saved.isSaved(video));
       _videoStates[index] = vState;
       if (vState.syncPending) _syncFavorite(vState);
       if (isNew) {
         _hasNavigatedMap[index] = false;
         controller.addListener(() {
-          _videoListener(index);
+          if (_controllers[index] == controller) _videoListener(index);
         });
       }
 
@@ -355,29 +391,24 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
       if (cachedFile == null &&
           !SettingsRepository().isLocalMode &&
           _repository is ServerVideoRepository) {
-        if (kIsWeb) {
-          streamUri = await (_repository as ServerVideoRepository).mediaUri(
-            video,
-            'stream',
-          );
-        } else {
-          final token = await AuthRepository().getAccessToken();
-          if (token != null) headers['Authorization'] = 'Bearer $token';
-        }
-      }
-      if (!mounted || _controllers[index] != controller) return;
-      await controller.initialize(
-        streamUri,
-        file: cachedFile,
-        headers: headers,
-      );
-      if (!mounted || _controllers[index] != controller) return;
-      _ready.add(index);
-      if (vState.progressSeconds > 0) {
-        await controller.seekTo(
-          Duration(milliseconds: (vState.progressSeconds * 1000).round()),
+        streamUri = await (_repository as ServerVideoRepository).mediaUri(
+          video,
+          'stream',
         );
       }
+      if (!mounted || _controllers[index] != controller) return;
+      await controller
+          .initialize(streamUri, file: cachedFile, headers: headers)
+          .timeout(const Duration(seconds: 25));
+      if (controller.hasError) {
+        throw StateError('Playback initialization failed');
+      }
+      if (!mounted || _controllers[index] != controller) return;
+      _ready.add(index);
+      final resume =
+          _resumePositions.remove(video.id) ??
+          Duration(milliseconds: (vState.progressSeconds * 1000).round());
+      if (resume > Duration.zero) await controller.seekTo(resume);
       controller.setLooping(!_autoPlayBackground);
 
       if (mounted) {
@@ -385,19 +416,79 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
         _manageControllers();
       }
     } catch (error) {
-      if (mounted && index < _videos.length && _videos[index].id == video.id) {
+      if (mounted &&
+          index < _videos.length &&
+          _videos[index].id == video.id &&
+          _controllers[index] == controller) {
         setState(
           () => _initializationErrors[index] =
               'Could not initialize playback. Check your connection and retry.',
         );
+        _scheduleRecovery(index, controller);
       }
     }
+  }
+
+  void _retryController(int index, {bool manual = false}) {
+    if (!mounted || index >= _videos.length) return;
+    _bufferingTimers.remove(index)?.cancel();
+    _recoveryTimers.remove(index)?.cancel();
+    if (manual) _recoveryAttempts.remove(_videos[index].id);
+    final position = _controllers[index]?.position;
+    if (position != null && position > Duration.zero) {
+      _resumePositions[_videos[index].id] = position;
+    }
+    setState(() {
+      _initializationErrors.remove(index);
+      _controllers.remove(index)?.dispose();
+      _ready.remove(index);
+    });
+    _initializeController(index);
+  }
+
+  void _scheduleRecovery(int index, AdaptiveVideoController controller) {
+    if (_recoveryTimers.containsKey(index) || index >= _videos.length) return;
+    final id = _videos[index].id;
+    if ((_recoveryAttempts[id] ?? 0) >= 1) return;
+    _recoveryAttempts[id] = (_recoveryAttempts[id] ?? 0) + 1;
+    _recoveryTimers[index] = Timer(const Duration(milliseconds: 700), () {
+      _recoveryTimers.remove(index);
+      if (mounted && _controllers[index] == controller) _retryController(index);
+    });
   }
 
   void _videoListener(int index) {
     if (!mounted) return;
     final controller = _controllers[index];
     if (controller == null) return;
+    if (controller.hasError) {
+      if (!_initializationErrors.containsKey(index)) {
+        setState(
+          () => _initializationErrors[index] =
+              'Playback interrupted. Retry to reconnect.',
+        );
+      }
+      _scheduleRecovery(index, controller);
+    }
+    if (controller.isBuffering && index == _currentIndex) {
+      _bufferingTimers.putIfAbsent(
+        index,
+        () => Timer(const Duration(seconds: 25), () {
+          _bufferingTimers.remove(index);
+          if (mounted &&
+              _controllers[index] == controller &&
+              controller.isBuffering) {
+            setState(
+              () => _initializationErrors[index] =
+                  'This video is taking too long to load. Retry to reconnect.',
+            );
+            _scheduleRecovery(index, controller);
+          }
+        }),
+      );
+    } else {
+      _bufferingTimers.remove(index)?.cancel();
+    }
 
     if (index == _currentIndex) {
       if (DateTime.now().difference(_lastProgressSave).inSeconds >= 10) {
@@ -518,6 +609,34 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
     _saveState(index);
     final state = _videoStates[index]!;
     _syncFavorite(state);
+  }
+
+  Future<void> _toggleSaved(int index) async {
+    final video = _videos[index];
+    final saved = !_saved.isSaved(video);
+    HapticFeedback.lightImpact();
+    // Store first so navigating immediately to Saved sees the intent.
+    final work = _saved.setSaved(video, saved);
+    setState(() {
+      final state =
+          _videoStates[index] ??
+          video.initialState ??
+          VideoState(videoId: video.id, updatedAt: DateTime.now());
+      _videoStates[index] = state.copyWith(saved: saved);
+    });
+    try {
+      await work;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Bookmark kept on this device. We’ll sync when you reconnect.',
+            ),
+          ),
+        );
+      }
+    }
   }
 
   void _syncFavorite(VideoState state) {
@@ -675,14 +794,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
 
   void _navigate(int index) {
     if (index == 1) _openLibrary();
-    if (index == 2) _openLibrary(favorites: true);
+    if (index == 2) _openLibrary(saved: true);
     if (index == 3) _openSettings();
   }
 
   Future<void> _openSettings() async {
     _overlayOpen = true;
     _manageControllers();
-    await Navigator.push(
+    final destination = await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const SettingsScreen()),
     );
@@ -691,19 +810,43 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
           ? LocalVideoRepository()
           : ServerVideoRepository();
       _overlayOpen = false;
-      _loadVideos();
+      await _loadVideos();
+      if (mounted && destination is int && destination != 3) {
+        _navigate(destination);
+      }
     }
   }
 
-  Future<void> _openLibrary({bool favorites = false}) async {
+  Future<void> _openLibrary({
+    bool favorites = false,
+    bool saved = false,
+  }) async {
+    final sourceMode = SettingsRepository().isLocalMode;
+    final sourceUrl = SettingsRepository().serverUrl;
     _overlayOpen = true;
     _manageControllers();
     final selected = await Navigator.push<VideoItem>(
       context,
-      MaterialPageRoute(builder: (_) => LibraryScreen(favorites: favorites)),
+      MaterialPageRoute(
+        builder: (_) => LibraryScreen(favorites: favorites, saved: saved),
+      ),
     );
     if (!mounted) return;
     _overlayOpen = false;
+    if (sourceMode != SettingsRepository().isLocalMode ||
+        sourceUrl != SettingsRepository().serverUrl) {
+      _repository = SettingsRepository().isLocalMode
+          ? LocalVideoRepository()
+          : ServerVideoRepository();
+      await _loadVideos();
+      return;
+    }
+    for (final entry in _videoStates.entries.toList()) {
+      _videoStates[entry.key] = entry.value.copyWith(
+        saved: _saved.isSaved(_videos[entry.key]),
+      );
+    }
+    setState(() {});
     if (selected != null) {
       setState(() {
         if (!_allVideos.any((v) => v.id == selected.id)) {
@@ -713,19 +856,20 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
         _applyCategoryFilter();
       });
       final index = _videos.indexWhere((v) => v.id == selected.id);
-      _pageController.jumpToPage(index);
-      _onPageChanged(index);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_pageController.hasClients) return;
+        _pageController.jumpToPage(index);
+        _onPageChanged(index);
+      });
     }
     _manageControllers();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: isDark ? Colors.black : Colors.white,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       drawer: Drawer(
         child: ListView(
           padding: EdgeInsets.zero,
@@ -768,6 +912,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
               onTap: () {
                 Navigator.pop(context);
                 _openLibrary();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.bookmark_border_rounded),
+              title: const Text('Saved'),
+              onTap: () {
+                Navigator.pop(context);
+                _openLibrary(saved: true);
               },
             ),
             ListTile(
@@ -830,57 +982,29 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
           ],
         ),
       ),
-      bottomNavigationBar: MediaQuery.sizeOf(context).width < 800
-          ? NavigationBar(
-              selectedIndex: 0,
-              onDestinationSelected: _navigate,
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.play_circle_outline),
-                  label: 'Feed',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.video_library_outlined),
-                  label: 'Library',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.favorite_outline),
-                  label: 'Favorites',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  label: 'Settings',
-                ),
-              ],
-            )
-          : null,
+      bottomNavigationBar: VibesPillNavigation(
+        selectedIndex: 0,
+        onSelected: _navigate,
+      ),
       body: Row(
         children: [
-          if (MediaQuery.sizeOf(context).width >= 800)
-            NavigationRail(
-              selectedIndex: 0,
-              onDestinationSelected: _navigate,
-              labelType: NavigationRailLabelType.all,
-              destinations: const [
-                NavigationRailDestination(
-                  icon: Icon(Icons.play_circle_outline),
-                  label: Text('Feed'),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(32),
+                    child: ColoredBox(
+                      color: Colors.black,
+                      child: Stack(children: [_buildBody(), _buildTopBar()]),
+                    ),
+                  ),
                 ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.video_library_outlined),
-                  label: Text('Library'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.favorite_outline),
-                  label: Text('Favorites'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  label: Text('Settings'),
-                ),
-              ],
+              ),
             ),
-          Expanded(child: Stack(children: [_buildBody(), _buildTopBar()])),
+          ),
         ],
       ),
     );
@@ -904,7 +1028,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
               const SizedBox(height: 16),
               const Text(
                 'An error occurred while loading the feed.',
-                style: TextStyle(fontSize: 18),
+                style: TextStyle(fontSize: 18, color: Colors.white),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
@@ -942,10 +1066,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
       return Center(
         child: Text(
           'No videos here yet. Refresh your folder or connect a library on your server.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontSize: 18,
-          ),
+          style: TextStyle(color: Colors.white70, fontSize: 18),
         ),
       );
     }
@@ -970,17 +1091,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
           initializationError: _initializationErrors[index],
           autoPlayMode: _autoPlayBackground,
           onToggleLike: () => _toggleLike(index),
+          onToggleSaved: () => _toggleSaved(index),
           onEditNote: () => _editNote(index),
           onDownload: !kIsWeb && !SettingsRepository().isLocalMode
               ? () => _downloadVideo(index)
               : null,
           downloadProgress: _downloadProgress[_videos[index].id],
-          onRetry: () {
-            _initializationErrors.remove(index);
-            _controllers.remove(index)?.dispose();
-            _ready.remove(index);
-            _initializeController(index);
-          },
+          onRetry: () => _retryController(index, manual: true),
           onManualPlayPause: (isPaused) {
             _isManuallyPaused = isPaused;
             if (_autoPlayBackground && !kIsWeb) {
@@ -1023,149 +1140,99 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
     );
   }
 
-  Widget _buildTopBar() {
-    final shadowColor = Colors.black.withValues(alpha: 0.8);
-    final shadows = [
-      Shadow(color: shadowColor, blurRadius: 2.0),
-      Shadow(color: shadowColor, blurRadius: 6.0),
-      Shadow(color: shadowColor, blurRadius: 12.0),
-    ];
-
-    return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      child: SafeArea(
-        child: IconTheme(
-          data: IconTheme.of(context).copyWith(shadows: shadows),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+  Widget _buildTopBar() => Positioned(
+    top: 0,
+    left: 0,
+    right: 0,
+    child: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _glassAction(
+                  Icons.menu_rounded,
+                  'Open menu',
+                  () => _scaffoldKey.currentState?.openDrawer(),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'vibes.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 27,
+                      letterSpacing: -1.3,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                _glassAction(
+                  _autoPlayBackground
+                      ? Icons.play_circle_fill
+                      : Icons.play_circle_outline,
+                  _autoPlayBackground
+                      ? 'Turn off continuous play'
+                      : 'Continuous play',
+                  () {
+                    setState(() {
+                      _autoPlayBackground = !_autoPlayBackground;
+                      for (final c in _controllers.values) {
+                        c.setLooping(!_autoPlayBackground);
+                      }
+                    });
+                    _manageControllers();
+                  },
+                ),
+                const SizedBox(width: 8),
+                _glassAction(
+                  Icons.refresh_rounded,
+                  'Refresh feed',
+                  _loadVideos,
+                ),
+              ],
+            ),
+            if (!SettingsRepository().isLocalMode && _categories.length > 1)
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        IconButton(
-                          icon: Icon(
-                            Icons.menu,
-                            color:
-                                Theme.of(context).iconTheme.color ??
-                                Colors.white,
-                            size: 24.0,
-                          ),
-                          onPressed: () {
-                            _scaffoldKey.currentState?.openDrawer();
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          "vibes",
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: const Color(0xFFFF3D81),
-                            letterSpacing: -1,
-                            shadows: shadows,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        IconButton(
-                          icon: Icon(
-                            Icons.play_circle,
-                            color: _autoPlayBackground
-                                ? const Color(0xFFFF3D81)
-                                : (Theme.of(context).iconTheme.color ??
-                                      Colors.white),
-                            size: 24.0,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _autoPlayBackground = !_autoPlayBackground;
-                              for (var controller in _controllers.values) {
-                                controller.setLooping(!_autoPlayBackground);
-                              }
-                              _manageControllers();
-                            });
-                          },
-                        ),
-                        IconButton(
-                          icon: Icon(
-                            Icons.refresh,
-                            color:
-                                Theme.of(context).iconTheme.color ??
-                                Colors.white,
-                            size: 24.0,
-                          ),
-                          onPressed: _loadVideos,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (!SettingsRepository().isLocalMode && _categories.length > 1)
-                SizedBox(
-                  height: 40,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: _categories.length,
-                    itemBuilder: (context, index) {
-                      final category = _categories[index];
-                      final isSelected = category == _selectedCategory;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(category),
-                          selected: isSelected,
-                          onSelected: (selected) {
-                            if (selected && _selectedCategory != category) {
-                              setState(() {
-                                _selectedCategory = category;
-                                _applyCategoryFilter();
-                              });
-                            }
-                          },
-                          selectedColor: const Color(0xFFFF3D81),
-                          backgroundColor:
-                              Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white.withValues(alpha: 0.1)
-                              : Colors.black.withValues(alpha: 0.05),
-                          labelStyle: TextStyle(
-                            color: isSelected
-                                ? Colors.white
-                                : (Theme.of(context).brightness ==
-                                          Brightness.dark
-                                      ? Colors.white70
-                                      : Colors.black87),
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                            shadows: isSelected ? [] : shadows,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                        ),
-                      );
+                padding: const EdgeInsets.only(top: 12),
+                child: Theme(
+                  data: ThemeData.dark(useMaterial3: true),
+                  child: VibesCollectionTabs(
+                    tabs: {
+                      for (final category in _categories) category: category,
+                    },
+                    selected: _selectedCategory,
+                    onSelected: (category) {
+                      if (category != _selectedCategory) {
+                        setState(() {
+                          _selectedCategory = category;
+                          _applyCategoryFilter();
+                        });
+                      }
                     },
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
+
+  Widget _glassAction(IconData icon, String label, VoidCallback onTap) =>
+      IconButton(
+        tooltip: label,
+        onPressed: onTap,
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white.withValues(alpha: .16),
+          foregroundColor: Colors.white,
+          minimumSize: const Size(44, 44),
+          side: BorderSide(color: Colors.white.withValues(alpha: .16)),
+        ),
+        icon: Icon(icon, size: 22),
+      );
 }
 
 class VideoPlayerScreen extends StatefulWidget {
@@ -1173,6 +1240,7 @@ class VideoPlayerScreen extends StatefulWidget {
   final AdaptiveVideoController? controller;
   final VideoState videoState;
   final VoidCallback onToggleLike;
+  final VoidCallback onToggleSaved;
   final VoidCallback onEditNote;
   final VoidCallback onRetry;
   final String? initializationError;
@@ -1191,6 +1259,7 @@ class VideoPlayerScreen extends StatefulWidget {
     required this.controller,
     required this.videoState,
     required this.onToggleLike,
+    required this.onToggleSaved,
     required this.onEditNote,
     required this.onRetry,
     this.initializationError,
@@ -1271,16 +1340,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (widget.controller == null)
-          _buildLoadingWidget()
-        else if (widget.controller!.hasError ||
-            widget.initializationError != null)
+        if (widget.initializationError != null ||
+            widget.controller?.hasError == true)
           _buildErrorWidget()
+        else if (widget.controller == null)
+          _buildLoadingWidget()
         else
           _buildVideoPlayer(),
 
         Positioned.fill(
-          child: _BufferingIndicator(controller: widget.controller),
+          child: IgnorePointer(
+            child: _BufferingIndicator(controller: widget.controller),
+          ),
         ),
 
         Positioned(
@@ -1288,15 +1359,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           left: 0,
           right: 0,
           height: 160,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  shadowColor.withValues(alpha: 0.8),
-                  Colors.transparent,
-                ],
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    shadowColor.withValues(alpha: 0.8),
+                    Colors.transparent,
+                  ],
+                ),
               ),
             ),
           ),
@@ -1306,15 +1379,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           left: 0,
           right: 0,
           height: 240,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [
-                  shadowColor.withValues(alpha: 0.8),
-                  Colors.transparent,
-                ],
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [
+                    shadowColor.withValues(alpha: 0.8),
+                    Colors.transparent,
+                  ],
+                ),
               ),
             ),
           ),
@@ -1516,15 +1591,28 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             IconButton(
               icon: Icon(
                 Icons.favorite,
-                color: widget.videoState.liked
-                    ? Colors.red
-                    : (Theme.of(context).iconTheme.color ?? Colors.white),
+                color: widget.videoState.liked ? Colors.red : Colors.white,
                 size: 36.0,
               ),
               tooltip: widget.videoState.liked
                   ? 'Remove favorite'
                   : 'Add favorite',
               onPressed: widget.onToggleLike,
+            ),
+            IconButton(
+              tooltip: widget.videoState.saved
+                  ? 'Remove from Saved'
+                  : 'Save video',
+              onPressed: widget.onToggleSaved,
+              icon: Icon(
+                widget.videoState.saved
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                color: widget.videoState.saved
+                    ? const Color(0xFFFFB7CE)
+                    : Colors.white,
+                size: 30,
+              ),
             ),
             IconButton(
               tooltip: widget.videoState.note.isEmpty

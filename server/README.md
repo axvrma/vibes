@@ -12,25 +12,27 @@ The core engine powering the Vibes application. It's built on Express.js and uti
 ## Local Development
 
 ### 1. Installation
-Ensure you have Node.js 20+ installed.
+Use Node.js 22.17+ within the 22.x series. Native SQLite bindings must be
+installed using the same Node major version used to run the server.
 ```bash
-npm install
+nvm use
+npm ci
 ```
 
 ### 2. Environment Variables
-Copy the `.env.example` file (if available) or create a new `.env` file in the `server` directory:
-```env
-PORT=3000
-HOST=0.0.0.0
-DATA_DIR=./data
-DATABASE_PATH=./data/sqlite.db
-MAX_UPLOAD_MB=1024
-CORS_ORIGIN=*
+Copy the environment template and configure your local values:
+```bash
+cp .env.example .env
 ```
+
+Set distinct random values for `AUTH_ACCESS_TOKEN_SECRET` and
+`AUTH_REFRESH_TOKEN_PEPPER`. `CORS_ORIGIN` must list the exact browser origins,
+separated by commas; a wildcard is rejected. Keep `.env` local.
 
 ### 3. Initialize Admin Account
 To create a fresh admin user to log into the Angular dashboard:
 ```bash
+npm run build
 npm run create-admin
 ```
 

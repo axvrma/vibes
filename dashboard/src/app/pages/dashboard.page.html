@@ -1,8 +1,8 @@
 <div class="video-page flex flex-col space-y-6">
   <header class="flex items-center justify-between">
     <div>
-      <h1 class="text-3xl font-bold tracking-tight">Videos</h1>
-      <p class="text-sm text-muted-foreground mt-1">Explore, organize and care for your private collection</p>
+      <p class="collection-eyebrow">YOUR PRIVATE VIDEO UNIVERSE</p><h1 class="text-3xl font-bold tracking-tight">{{collection==='saved' ? 'Saved for a moment.' : 'A collection, entirely yours.'}}</h1>
+      <p class="text-sm text-muted-foreground mt-1">Discover, keep and come back to the videos you love.</p>
     </div>
     <div>
       <button hlmBtn variant="default" (click)="openUploadDialog()">
@@ -11,35 +11,15 @@
     </div>
   </header>
 
-  <!-- Summary Cards Section -->
-  <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-    <app-metric-card
-      title="Total Videos"
-      [value]="summary?.totalVideos || 0"
-      icon="lucideVideo"
-      colorClass="bg-primary/15 text-primary">
-    </app-metric-card>
-    <app-metric-card
-      title="Logical storage tracked"
-      [value]="formatBytes(summary?.totalSizeBytes || 0)"
-      icon="lucideDatabase"
-      colorClass="bg-secondary/20 text-secondary-foreground">
-    </app-metric-card>
-    <app-metric-card
-      title="Total Categories"
-      [value]="summary?.totalCategories || categories.length"
-      icon="lucideFolder"
-      colorClass="bg-accent/20 text-accent-foreground">
-    </app-metric-card>
-    <app-metric-card
-      title="Total Tags"
-      [value]="summary?.totalTags || availableTags.length"
-      icon="lucideTag"
-      colorClass="bg-muted text-muted-foreground">
-    </app-metric-card>
+  <div class="collection-tabs" role="group" aria-label="Video collection">
+    @for (tab of collections; track tab.id) { <button type="button" [class.active]="collection===tab.id" [attr.aria-pressed]="collection===tab.id" (click)="selectCollection(tab.id)">{{tab.label}}</button> }
+  </div>
+  <div class="collection-summary" aria-label="Library summary">
+    <span><strong>{{summary?.totalVideos || 0}}</strong> videos in your universe</span>
+    <span>{{formatBytes(summary?.totalSizeBytes || 0)}} · {{categories.length}} categories</span>
   </div>
 
-  <div *ngIf="videos.length === 0 && !isLoading && !error && !searchQuery && selectedCategoryFilter === 'all' && !sourceFilter && !availabilityFilter && !tagFilter && !libraryId" class="flex flex-col items-center justify-center rounded-lg border border-dashed p-12 text-center">
+  <div *ngIf="videos.length === 0 && !isLoading && !error && !searchQuery && selectedCategoryFilter === 'all' && !sourceFilter && !availabilityFilter && !tagFilter && !libraryId && collection==='all'" class="flex flex-col items-center justify-center rounded-lg border border-dashed p-12 text-center">
     <div class="rounded-full bg-primary/10 p-4 mb-4">
       <ng-icon hlm name="lucideVideo" class="h-8 w-8 text-primary"></ng-icon>
     </div>
@@ -85,8 +65,8 @@
     </div>
     <p *ngIf="error" role="alert" class="p-4 text-destructive">{{error}} <button hlmBtn (click)="loadVideos()">Retry</button></p>
     <p *ngIf="isLoading" role="status" class="p-4">Loading videos…</p>
-    <p *ngIf="!isLoading&&!error&&!filteredVideos.length" class="p-6 text-muted-foreground">No videos match these filters.</p>
-    <div *ngIf="viewMode==='grid'" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 p-6"><article *ngFor="let video of filteredVideos" class="border rounded-xl overflow-hidden"><button class="w-full" (click)="playVideo(video)" [attr.aria-label]="'Play '+video.title"><img [src]="video.thumbnailUrl" [alt]="video.title" loading="lazy" class="w-full aspect-video object-cover"></button><div class="p-3 space-y-2"><label class="flex gap-2"><input type="checkbox" [checked]="selectedVideos.has(video.id)" (change)="toggleVideoSelection(video.id)">{{video.title}}</label><p class="text-xs text-muted-foreground">{{video.sourceType==='external'?'External · read-only original':'Uploaded'}} · {{video.availability}}</p><button hlmBtn variant="ghost" (click)="details(video)">Details</button></div></article></div>
+    <p *ngIf="!isLoading&&!error&&!filteredVideos.length" class="p-6 text-muted-foreground">{{collection==='saved' ? 'Save a video with its bookmark button and find it here whenever you want.' : 'No videos match these filters.'}}</p>
+    <div *ngIf="viewMode==='grid'" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 p-6"><article *ngFor="let video of filteredVideos" class="border rounded-xl overflow-hidden"><button class="w-full" (click)="playVideo(video)" [attr.aria-label]="'Play '+video.title"><img [src]="video.thumbnailUrl" [alt]="video.title" loading="lazy" class="w-full aspect-video object-cover"></button><div class="p-3 space-y-2"><label class="flex gap-2"><input type="checkbox" [checked]="selectedVideos.has(video.id)" (change)="toggleVideoSelection(video.id)">{{video.title}}</label><p class="text-xs text-muted-foreground">{{video.sourceType==='external'?'External · read-only original':'Uploaded'}} · {{video.availability}}</p><div class="flex justify-between gap-2"><button hlmBtn variant="ghost" (click)="details(video)">Details</button><button hlmBtn variant="outline" [disabled]="saving.has(video.id)" [attr.aria-pressed]="video.state?.saved===1" [attr.aria-label]="(video.state?.saved===1?'Unsave ':'Save ')+video.title" (click)="toggleSaved(video)">{{video.state?.saved===1?'Saved':'Save ＋'}}</button></div></div></article></div>
     <!-- Bulk Action Bar -->
     <div *ngIf="selectedVideos.size > 0" class="bg-muted/30 border-b px-4 py-3 flex flex-wrap gap-3 items-center justify-between animate-in fade-in slide-in-from-top-2">
       <span class="text-sm font-medium">{{selectedVideos.size}} video(s) selected</span>
@@ -160,7 +140,7 @@
             <td hlmTd class="whitespace-nowrap">{{ formatDuration(element.durationSeconds) }}</td>
             <td hlmTd class="whitespace-nowrap">{{ formatBytes(element.sizeBytes) }}</td>
             <td hlmTd>
-              <div class="flex space-x-2"><button hlmBtn variant="ghost" (click)="details(element)">Details</button>
+              <div class="flex space-x-2"><button hlmBtn variant="outline" [disabled]="saving.has(element.id)" [attr.aria-pressed]="element.state?.saved===1" (click)="toggleSaved(element)">{{element.state?.saved===1?'Unsave':'Save'}}</button><button hlmBtn variant="ghost" (click)="details(element)">Details</button>
                 <button hlmBtn variant="ghost" size="icon" (click)="updateTags(element)" title="Manage Tags" [attr.aria-label]="'Manage tags for ' + element.title">
                   <ng-icon hlm name="lucideTag" class="h-4 w-4 text-muted-foreground hover:text-primary transition-colors"></ng-icon>
                 </button>
@@ -204,7 +184,7 @@
             </span>
           </div>
         </div>
-        <div class="mobile-video-actions flex flex-col items-center justify-center space-y-2"><button hlmBtn variant="ghost" size="sm" (click)="details(element)" [attr.aria-label]="'Details for ' + element.title">Details</button>
+        <div class="mobile-video-actions flex flex-col items-center justify-center space-y-2"><button hlmBtn variant="outline" size="sm" [disabled]="saving.has(element.id)" [attr.aria-pressed]="element.state?.saved===1" (click)="toggleSaved(element)">{{element.state?.saved===1?'Unsave':'Save'}}</button><button hlmBtn variant="ghost" size="sm" (click)="details(element)" [attr.aria-label]="'Details for ' + element.title">Details</button>
           <button hlmBtn variant="ghost" size="icon" (click)="updateTags(element)" title="Manage Tags" [attr.aria-label]="'Manage tags for ' + element.title">
             <ng-icon hlm name="lucideTag" class="h-4 w-4 text-muted-foreground"></ng-icon>
           </button>

@@ -76,7 +76,7 @@ class SettingsRepository {
   int get cacheLimitMb => _box.get('cacheLimitMb', defaultValue: 1024);
   Future<void> setCacheLimitMb(int value) => _box.put('cacheLimitMb', value);
 
-  bool get isDarkMode => _box.get(keyIsDarkMode, defaultValue: true);
+  bool get isDarkMode => _box.get(keyIsDarkMode, defaultValue: false);
 
   Future<void> setIsDarkMode(bool isDark) async {
     await _box.put(keyIsDarkMode, isDark);

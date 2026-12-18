@@ -273,3 +273,11 @@ input[type="checkbox"] {
   overflow: hidden;
   background: var(--card);
 }
+
+/* Rounded forms, cards and dialogs use the same geometry as the native app. */
+:root, :root.dark, :root.light { --radius: 1.5rem; }
+[data-slot="card"], [hlmCard] { border-radius: 28px; }
+[data-slot="button"], [hlmBtn], [data-slot="input"], [hlmInput] { border-radius: 999px; }
+[data-slot="dialog-content"] { border-radius: 28px; }
+:root.light { --primary-foreground: #ffffff; }
+body { background: var(--background); }

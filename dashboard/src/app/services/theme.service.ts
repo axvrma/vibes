@@ -10,7 +10,7 @@ export class ThemeService {
   private updateBrowserColor() {
     document
       .querySelector('meta[name=theme-color]')
-      ?.setAttribute('content', this.dark() ? '#101013' : '#fbf9fc');
+      ?.setAttribute('content', this.dark() ? '#151216' : '#fcf3f6');
   }
 
   toggle() {

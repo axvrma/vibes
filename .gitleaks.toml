@@ -1,0 +1,29 @@
+title = "Vibes secret detection"
+
+[extend]
+useDefault = true
+
+# Short signing passwords may fall below the default generic-secret entropy limit.
+[[rules]]
+id = "signing-properties-password"
+description = "Password in a signing properties file"
+path = '''(?i)(^|/)(key|signing|keystore)\.properties(?:\..*)?$'''
+regex = '''(?im)^[\t ]*(?:storePassword|keyPassword)[\t ]*[=:][\t ]*([^\s#]+)'''
+secretGroup = 1
+
+[[rules]]
+id = "gradle-signing-password"
+description = "Hardcoded Gradle signing password"
+path = '''\.gradle(?:\.kts)?$'''
+regex = '''(?m)^\s*(?:storePassword|keyPassword)\s*(?:=\s*)?["']([^"'\r\n]+)["']'''
+secretGroup = 1
+
+# This exact icon registration is code, not a credential. Restrict the exception
+# to this file, rule and full line so other values remain detectable.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''(^|/)dashboard/src/app/pages/users\.page\.ts$''']
+regexTarget = "line"
+regexes = ['''^\s*provideIcons\(\{ lucideCheck, lucideCircleX, lucideKey, lucideTrash2 \}\)\s*$''']

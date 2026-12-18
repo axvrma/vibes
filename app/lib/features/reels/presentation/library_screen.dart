@@ -1,22 +1,28 @@
 import 'dart:async';
 import 'dart:io';
-import '../../../core/config/local_folder_access.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import '../../../core/config/local_folder_access.dart';
 import '../../../core/config/settings_repository.dart';
+import '../../../core/widgets/pill_navigation.dart';
 import '../data/local_video_repository.dart';
 import '../data/server_video_repository.dart';
+import '../data/saved_videos_repository.dart';
 import '../domain/video_item.dart';
+import 'settings_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
   final bool favorites;
-  const LibraryScreen({super.key, this.favorites = false});
+  final bool saved;
+  const LibraryScreen({super.key, this.favorites = false, this.saved = false});
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
   final _server = ServerVideoRepository();
+  final _saved = SavedVideosRepository();
+  late final Future<void> _savedReady;
   final _search = TextEditingController();
   List<VideoItem> _videos = [];
   bool _loading = true, _grid = true, _more = false;
@@ -25,13 +31,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
   List<Map<String, dynamic>> _categories = [], _tags = [];
   final Map<String, Future<Uri>> _previews = {};
   final Map<String, Future<String?>> _localPreviews = {};
+  final Set<String> _saving = {};
   Timer? _debounce;
   int _generation = 0;
   bool get _local => SettingsRepository().isLocalMode;
+
   @override
   void initState() {
     super.initState();
-    _collection = widget.favorites ? 'favorites' : 'all';
+    _collection = widget.saved
+        ? 'saved'
+        : widget.favorites
+        ? 'favorites'
+        : 'all';
+    _savedReady = _saved.initialize();
     _load();
     if (!_local) _filters();
   }
@@ -45,7 +58,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
           _tags = result['tags']!;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      /* Browsing does not depend on filter metadata. */
+    }
   }
 
   @override
@@ -56,20 +71,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _load({bool more = false}) async {
+    if (more && _loading) return;
     final gen = ++_generation;
-    if (!more) {
-      _page = 1;
-      _previews.clear();
-    }
+    final page = more ? _page + 1 : 1;
+    if (!more) _previews.clear();
     setState(() {
       _loading = true;
       _error = '';
     });
     try {
+      await _savedReady;
+      final savedReadAt = DateTime.now();
+      final pendingSaved = _saved.pendingIds;
       var result = _local
           ? await LocalVideoRepository().getVideos()
           : await _server.getPage(
-              page: _page,
+              page: page,
               filters: {
                 'search': _search.text.trim(),
                 'collection': _collection,
@@ -78,32 +95,75 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 'availability': 'available',
               },
             );
-      if (_local) {
-        result = result.where((v) {
-          final state = Hive.box(
-            'videoData',
-          ).get('video_${v.id}', defaultValue: <String, dynamic>{});
-          return v.title.toLowerCase().contains(_search.text.toLowerCase()) &&
-              (_collection != 'favorites' || state['liked'] == true) &&
-              (_collection != 'continue' ||
-                  (state['progressSeconds'] ?? 0) > 0);
-        }).toList();
+      if (!mounted || gen != _generation) return;
+      await _saved.reconcile(
+        result,
+        preserve: pendingSaved,
+        requestedAt: savedReadAt,
+      );
+      if (!_local && _collection == 'saved' && !more) {
+        final ids = result.map((v) => v.id).toSet();
+        result = [
+          ..._saved.cachedSaved().where(
+            (v) =>
+                !ids.contains(v.id) &&
+                (pendingSaved.contains(v.id) ||
+                    _saved.pendingIds.contains(v.id) ||
+                    _saved.changedSince(v.id, savedReadAt)) &&
+                _matches(v),
+          ),
+          ...result,
+        ];
       }
+      unawaited(_saved.syncPending());
+      result = result
+          .where(
+            (v) => _local
+                ? _matches(v)
+                : _collection != 'saved' || _saved.isSaved(v),
+          )
+          .toList();
       if (!mounted || gen != _generation) return;
       setState(() {
-        _videos = more ? [..._videos, ...result] : result;
+        final ids = more ? _videos.map((v) => v.id).toSet() : <String>{};
+        _videos = [
+          if (more) ..._videos,
+          ...result.where((v) => !ids.contains(v.id)),
+        ];
+        _page = page;
         _more = !_local && _server.hasMore;
         _loading = false;
       });
     } catch (_) {
-      if (mounted && gen == _generation) {
-        setState(() {
-          _error =
-              'Your library is unavailable. Check your connection or folder access, then retry.';
-          _loading = false;
-        });
+      if (!mounted || gen != _generation) return;
+      setState(() {
+        if (_collection == 'saved' && !_local && !more) {
+          _videos = _saved.cachedSaved().where(_matches).toList();
+        }
+        _error =
+            'Couldn’t connect. Saved bookmarks stay on this device; streaming needs a connection.';
+        _loading = false;
+      });
+    }
+  }
+
+  bool _matches(VideoItem v) {
+    if (!v.title.toLowerCase().contains(_search.text.toLowerCase())) {
+      return false;
+    }
+    if (_category.isNotEmpty && v.category?.id != _category) return false;
+    if (_tag.isNotEmpty && !v.tags.any((t) => t.id == _tag)) return false;
+    if (_collection == 'saved' && !_saved.isSaved(v)) return false;
+    if (_local) {
+      final state = Hive.box(
+        'videoData',
+      ).get('video_${v.id}', defaultValue: <String, dynamic>{});
+      if (_collection == 'favorites' && state['liked'] != true) return false;
+      if (_collection == 'continue' && (state['progressSeconds'] ?? 0) <= 0) {
+        return false;
       }
     }
+    return true;
   }
 
   void _changed() {
@@ -111,202 +171,410 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _debounce = Timer(const Duration(milliseconds: 300), () => _load());
   }
 
+  Future<void> _toggleSaved(VideoItem video) async {
+    if (_saving.contains(video.id)) return;
+    setState(() => _saving.add(video.id));
+    final saved = !_saved.isSaved(video);
+    try {
+      await _saved.setSaved(video, saved);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Bookmark kept on this device. We’ll sync it when you reconnect.',
+            ),
+          ),
+        );
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _saving.remove(video.id);
+        if (_collection == 'saved' && !saved) {
+          _videos.removeWhere((v) => v.id == video.id);
+        }
+      });
+    }
+  }
+
+  void _navigate(int index) async {
+    if (index == 0) {
+      Navigator.pop(context);
+      return;
+    }
+    if (index == 3) {
+      final destination = await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const SettingsScreen()),
+      );
+      if (!mounted) return;
+      await _saved.initialize();
+      if (destination is int && destination != 3) {
+        _navigate(destination);
+      } else {
+        _load();
+      }
+      return;
+    }
+    setState(() => _collection = index == 2 ? 'saved' : 'all');
+    _load();
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.favorites ? 'Favorites' : 'Your library'),
-      actions: [
-        IconButton(
-          tooltip: _grid ? 'List view' : 'Grid view',
-          onPressed: () => setState(() => _grid = !_grid),
-          icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final saved = _collection == 'saved';
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'vibes.',
+          style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -1),
         ),
-        IconButton(
-          tooltip: 'Refresh library',
-          onPressed: () => _load(),
-          icon: const Icon(Icons.refresh),
+        actions: [
+          IconButton(
+            tooltip: _grid ? 'List view' : 'Grid view',
+            onPressed: () => setState(() => _grid = !_grid),
+            icon: Icon(
+              _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Refresh library',
+            onPressed: () => _load(),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+      bottomNavigationBar: VibesPillNavigation(
+        selectedIndex: saved ? 2 : 1,
+        onSelected: _navigate,
+      ),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              theme.colorScheme.primary.withValues(alpha: .08),
+              theme.scaffoldBackgroundColor,
+              theme.colorScheme.secondary.withValues(alpha: .05),
+            ],
+          ),
         ),
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1300),
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(child: _header(theme, saved)),
+                  if (_error.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _error,
+                                style: TextStyle(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => _load(),
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (_loading)
+                    const SliverToBoxAdapter(
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                  if (!_loading && _videos.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _empty(theme, saved),
+                    )
+                  else if (!_grid)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      sliver: SliverList.builder(
+                        itemCount: _videos.length,
+                        itemBuilder: (_, i) => _tile(_videos[i]),
+                      ),
+                    )
+                  else
+                    SliverLayoutBuilder(
+                      builder: (context, constraints) => SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                        sliver: SliverGrid.builder(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount:
+                                    (constraints.crossAxisExtent / 210)
+                                        .floor()
+                                        .clamp(2, 6),
+                                childAspectRatio: .66,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 14,
+                              ),
+                          itemCount: _videos.length,
+                          itemBuilder: (_, i) => _card(_videos[i]),
+                        ),
+                      ),
+                    ),
+                  if (_more)
+                    SliverToBoxAdapter(
+                      child: Center(
+                        child: TextButton(
+                          onPressed: _loading ? null : () => _load(more: true),
+                          child: const Text('Discover more'),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(ThemeData theme, bool saved) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          saved ? 'THE GOOD ONES, KEPT CLOSE' : 'YOUR PRIVATE VIDEO UNIVERSE',
+          style: TextStyle(
+            fontSize: 10,
+            letterSpacing: 2,
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          saved ? 'Saved for a moment.' : 'Find your next vibe.',
+          style: const TextStyle(
+            fontSize: 30,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -1.2,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          saved
+              ? 'All the videos you want to come back to.'
+              : 'A little discovery. A collection that’s entirely yours.',
+          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 20),
+        TextField(
+          controller: _search,
+          onChanged: (_) => _changed(),
+          decoration: const InputDecoration(
+            hintText: 'Search your collection',
+            prefixIcon: Icon(Icons.search_rounded),
+          ),
+        ),
+        const SizedBox(height: 14),
+        VibesCollectionTabs(
+          tabs: {
+            'all': 'All videos',
+            'saved': 'Saved',
+            'favorites': 'Favorites',
+            'continue': 'Continue watching',
+          },
+          selected: _collection,
+          onSelected: (value) {
+            setState(() => _collection = value);
+            _load();
+          },
+        ),
+        if (!_local && (_categories.isNotEmpty || _tags.isNotEmpty))
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                DropdownButton<String>(
+                  value: _category,
+                  underline: const SizedBox(),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('All categories'),
+                    ),
+                    for (final cat in _categories)
+                      DropdownMenuItem(
+                        value: cat['id'] as String,
+                        child: Text(cat['name']),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _category = v ?? '');
+                    _load();
+                  },
+                ),
+                const SizedBox(width: 24),
+                DropdownButton<String>(
+                  value: _tag,
+                  underline: const SizedBox(),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('All tags')),
+                    for (final tag in _tags)
+                      DropdownMenuItem(
+                        value: tag['id'] as String,
+                        child: Text(tag['name']),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _tag = v ?? '');
+                    _load();
+                  },
+                ),
+              ],
+            ),
+          ),
       ],
     ),
-    body: SafeArea(
+  );
+
+  Widget _empty(ThemeData theme, bool saved) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
+          Icon(
+            saved
+                ? Icons.bookmark_border_rounded
+                : Icons.video_library_outlined,
+            size: 48,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            saved
+                ? 'Keep something good.'
+                : 'Your next discovery is on its way.',
+            style: theme.textTheme.titleLarge,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            saved
+                ? 'Tap the bookmark on a video to keep it here.\nSaved videos stream online; use Download to watch offline.'
+                : 'Try a different search or add videos to your library.',
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _bookmark(VideoItem v) => IconButton.filledTonal(
+    tooltip: _saved.isSaved(v) ? 'Remove from Saved' : 'Save video',
+    onPressed: _saving.contains(v.id) ? null : () => _toggleSaved(v),
+    icon: Icon(
+      _saved.isSaved(v)
+          ? Icons.bookmark_rounded
+          : Icons.bookmark_border_rounded,
+      size: 21,
+    ),
+  );
+  Widget _card(VideoItem v) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => Navigator.pop(context, v),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                TextField(
-                  controller: _search,
-                  onChanged: (_) => _changed(),
-                  decoration: const InputDecoration(
-                    labelText: 'Search your videos',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final entry in {
-                        'all': 'All videos',
-                        'favorites': 'Favorites',
-                        'continue': 'Continue watching',
-                        if (!_local) 'recent': 'Recently added',
-                      }.entries)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(entry.value),
-                            selected: _collection == entry.key,
-                            onSelected: (_) {
-                              setState(() => _collection = entry.key);
-                              _load();
-                            },
-                          ),
-                        ),
-                      if (!_local) ...[
-                        DropdownButton<String>(
-                          value: _category,
-                          hint: const Text('Category'),
-                          items: [
-                            const DropdownMenuItem(
-                              value: '',
-                              child: Text('All categories'),
-                            ),
-                            for (final cat in _categories)
-                              DropdownMenuItem(
-                                value: cat['id'],
-                                child: Text(cat['name']),
-                              ),
-                          ],
-                          onChanged: (value) {
-                            setState(() => _category = value ?? '');
-                            _load();
-                          },
-                        ),
-                        const SizedBox(width: 12),
-                        DropdownButton<String>(
-                          value: _tag,
-                          items: [
-                            const DropdownMenuItem(
-                              value: '',
-                              child: Text('All tags'),
-                            ),
-                            for (final tag in _tags)
-                              DropdownMenuItem(
-                                value: tag['id'],
-                                child: Text(tag['name']),
-                              ),
-                          ],
-                          onChanged: (value) {
-                            setState(() => _tag = value ?? '');
-                            _load();
-                          },
-                        ),
-                      ],
-                    ],
+                _preview(v),
+                Positioned(top: 8, right: 8, child: _bookmark(v)),
+                Positioned(
+                  bottom: 10,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xAA19171B),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          if (_error.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Text(_error),
-                  TextButton(
-                    onPressed: () => _load(),
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  v.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  _local
+                      ? 'On this device'
+                      : v.category?.name ?? 'Your collection',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ],
             ),
-          if (_loading) const LinearProgressIndicator(),
-          Expanded(
-            child: !_loading && _videos.isEmpty
-                ? const Center(
-                    child: Text('No videos here yet. Try another filter.'),
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      if (!_grid) {
-                        return ListView.builder(
-                          itemCount: _videos.length,
-                          itemBuilder: (context, index) =>
-                              _tile(_videos[index]),
-                        );
-                      }
-                      final columns = (constraints.maxWidth / 240)
-                          .floor()
-                          .clamp(2, 6);
-                      return GridView.builder(
-                        padding: const EdgeInsets.all(16),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: columns,
-                          childAspectRatio: 1.1,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        itemCount: _videos.length,
-                        itemBuilder: (context, index) {
-                          final v = _videos[index];
-                          return Card(
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () => Navigator.pop(context, v),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(child: _preview(v)),
-                                  Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Text(
-                                      v.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
           ),
-          if (_more)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: FilledButton(
-                onPressed: _loading
-                    ? null
-                    : () {
-                        _page++;
-                        _load(more: true);
-                      },
-                child: const Text('Load more'),
-              ),
-            ),
         ],
       ),
     ),
   );
-  Widget _tile(VideoItem v) => ListTile(
-    leading: SizedBox(width: 80, child: _preview(v)),
-    title: Text(v.title),
-    subtitle: Text(
-      '${(v.sizeBytes / 1e6).toStringAsFixed(1)} MB · ${_local
-          ? 'On this device'
-          : v.sourceType == 'external'
-          ? 'Server library'
-          : 'Uploaded'}',
+  Widget _tile(VideoItem v) => Card(
+    child: ListTile(
+      contentPadding: const EdgeInsets.all(10),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(width: 72, height: 64, child: _preview(v)),
+      ),
+      title: Text(v.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text('${(v.sizeBytes / 1e6).toStringAsFixed(1)} MB'),
+      trailing: _bookmark(v),
+      onTap: () => Navigator.pop(context, v),
     ),
-    onTap: () => Navigator.pop(context, v),
+  );
+  Widget _placeholder() => Container(
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: Center(
+      child: Icon(
+        Icons.movie_outlined,
+        size: 36,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
   );
   Widget _preview(VideoItem v) {
     if (_local) {
@@ -315,21 +583,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
           v.id,
           () => LocalFolderAccess.thumbnail(v.id, v.streamUrl),
         ),
-        builder: (context, snapshot) => snapshot.data != null
+        builder: (_, snapshot) => snapshot.data != null
             ? Image.file(
                 File(snapshot.data!),
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const Icon(Icons.movie_outlined),
+                errorBuilder: (_, _, _) => _placeholder(),
               )
-            : Semantics(
-                label: 'Local video',
-                child: Container(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: const Center(
-                    child: Icon(Icons.movie_outlined, size: 36),
-                  ),
-                ),
-              ),
+            : _placeholder(),
       );
     }
     return FutureBuilder<Uri>(
@@ -337,13 +597,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
         v.id,
         () => _server.mediaUri(v, 'thumbnail'),
       ),
-      builder: (context, snapshot) => snapshot.hasData
+      builder: (_, snapshot) => snapshot.hasData
           ? Image.network(
               snapshot.data.toString(),
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Icon(Icons.movie_outlined),
+              errorBuilder: (_, _, _) => _placeholder(),
             )
-          : const Center(child: Icon(Icons.movie_outlined)),
+          : _placeholder(),
     );
   }
 }

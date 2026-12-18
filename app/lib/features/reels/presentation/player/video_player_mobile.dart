@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
@@ -23,33 +24,44 @@ class MobileVideoController implements AdaptiveVideoController {
   Duration _duration = Duration.zero;
 
   final List<VoidCallback> _listeners = [];
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
 
   MobileVideoController() {
-    _player.stream.playing.listen((playing) {
-      _isPlaying = playing;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.playing.listen((playing) {
+        _isPlaying = playing;
+        _notifyListeners();
+      }),
+    );
 
-    _player.stream.position.listen((position) {
-      _position = position;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.position.listen((position) {
+        _position = position;
+        _notifyListeners();
+      }),
+    );
 
-    _player.stream.duration.listen((duration) {
-      _duration = duration;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.duration.listen((duration) {
+        _duration = duration;
+        _notifyListeners();
+      }),
+    );
 
-    _player.stream.error.listen((error) {
-      _hasError = true;
-      _errorDescription = error;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.error.listen((error) {
+        _hasError = true;
+        _errorDescription = error;
+        _notifyListeners();
+      }),
+    );
 
-    _player.stream.buffering.listen((buffering) {
-      _isBuffering = buffering;
-      _notifyListeners();
-    });
+    _subscriptions.add(
+      _player.stream.buffering.listen((buffering) {
+        _isBuffering = buffering;
+        _notifyListeners();
+      }),
+    );
   }
 
   VideoController? get videoController => _videoController;
@@ -100,6 +112,7 @@ class MobileVideoController implements AdaptiveVideoController {
         _errorDescription = error.toString();
         _notifyListeners();
       }
+      rethrow;
     }
   }
 
@@ -160,7 +173,11 @@ class MobileVideoController implements AdaptiveVideoController {
     if (_disposed) return;
     _disposed = true;
     _listeners.clear();
-    _player.dispose();
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _subscriptions.clear();
+    unawaited(_player.dispose());
   }
 
   @override

@@ -15,7 +15,7 @@ import libraries from './libraries';
 import { getLibrary } from '../services/media-library';
 import { openBeneath } from '../services/media-paths';
 import { canViewVideo } from '../services/video-access';
-import { issueMediaTicket } from '../services/media-tickets';
+import { issueMediaTicket, mediaTicketLifetime } from '../services/media-tickets';
 import { listVideos } from '../services/video-query';
 
 const router = Router();
@@ -50,9 +50,9 @@ router.post('/videos/:id/media-ticket', async(req,res,next)=>{
   const video=videoRepo.getById(req.params.id);
   if(!video || !canViewVideo(req.user!,video)) throw new AppError('NOT_FOUND','Video not found',404);
   const kind=z.enum(['stream','thumbnail']).parse(req.body.kind);
-  const ticket=await issueMediaTicket(req.user!,video.id,kind);
+  const ticket=await issueMediaTicket(req.user!,video.id,kind,video.duration_seconds ?? 0);
   res.setHeader('Cache-Control','no-store');
-  res.json({url:`/api/videos/${video.id}/${kind}?ticket=${encodeURIComponent(ticket)}`,expiresAt:new Date(Date.now()+600000).toISOString()});
+  res.json({url:`/api/videos/${video.id}/${kind}?ticket=${encodeURIComponent(ticket)}`,expiresAt:new Date(Date.now()+mediaTicketLifetime(kind,video.duration_seconds ?? 0)*1000).toISOString()});
  }catch(err){next(err);}
 });
 
@@ -154,11 +154,17 @@ router.get('/videos/:id/stream', async(req,res,next)=>{
    handle=await openBeneath(lib.root_id,[lib.relative_path,video.relative_path].filter(Boolean).join('/'));
   } else handle=await fsPromises.open(path.join(dataDir,'uploads',path.basename(video.storage_key)),'r');
   const stat=await handle.stat(), size=stat.size;
+  if (!stat.isFile() || size === 0) throw new AppError('MEDIA_UNAVAILABLE','Media file is empty or unavailable',404);
+  if (res.destroyed) { await handle.close(); return; }
+  const etag = `"${size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+  res.set({'ETag':etag,'Last-Modified':stat.mtime.toUTCString()});
   let start=0,end=size-1,partial=false;
-  const range=req.headers.range;
+  const ifRange=typeof req.headers['if-range'] === 'string' ? req.headers['if-range'] : undefined;
+  const unchanged = !ifRange || ifRange === etag || Date.parse(ifRange) >= Math.floor(stat.mtimeMs/1000)*1000;
+  const range=unchanged ? req.headers.range : undefined;
   if(range) {
    const match=/^bytes=(\d*)-(\d*)$/.exec(range);
-   if(!match || (!match[1]&&!match[2])) {await handle.close();res.setHeader('Content-Range',`bytes */${size}`);res.status(416).end();return;}
+   if(!match || (!match[1]&&!match[2]) || [match[1],match[2]].some(value=>value && !Number.isSafeInteger(Number(value)))) {await handle.close();res.setHeader('Content-Range',`bytes */${size}`);res.status(416).end();return;}
    if(match[1]) {start=Number(match[1]);end=match[2]?Math.min(Number(match[2]),size-1):size-1;}
    else {start=Math.max(0,size-Number(match[2]));}
    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start) {await handle.close();res.setHeader('Content-Range',`bytes */${size}`);res.status(416).end();return;}
@@ -393,15 +399,15 @@ router.patch('/videos/:id',requireAdmin,(req,res,next)=>{
 router.get('/videos/:id/state', (req,res,next)=>{
  const video=videoRepo.getById(req.params.id);
  if(!video || !canViewVideo(req.user!,video)) return next(new AppError('NOT_FOUND','Video not found',404));
- res.json(stateRepo.getState(req.user!.id,video.id)||{user_id:req.user!.id,video_id:video.id,liked:0,note:'',progress_seconds:0});
+ res.json(stateRepo.getState(req.user!.id,video.id)||{user_id:req.user!.id,video_id:video.id,liked:0,saved:0,note:'',progress_seconds:0});
 });
 router.put('/videos/:id/state',(req,res,next)=>{
  try {
   const video=videoRepo.getById(req.params.id);
   if(!video || !canViewVideo(req.user!,video)) throw new AppError('NOT_FOUND','Video not found',404);
-  const patch=z.object({liked:z.boolean().optional(),note:z.string().max(20000).optional(),progress_seconds:z.number().finite().min(0).optional()}).strict().parse(req.body);
+  const patch=z.object({liked:z.boolean().optional(),saved:z.boolean().optional(),note:z.string().max(20000).optional(),progress_seconds:z.number().finite().min(0).optional()}).strict().parse(req.body);
   const existing=stateRepo.getState(req.user!.id,video.id);
-  stateRepo.upsertState({user_id:req.user!.id,video_id:video.id,liked:patch.liked===undefined?(existing?.liked||0):+patch.liked,note:patch.note??existing?.note??'',progress_seconds:patch.progress_seconds??existing?.progress_seconds??0,updated_at:new Date().toISOString()});
+  stateRepo.upsertState({user_id:req.user!.id,video_id:video.id,liked:patch.liked===undefined?(existing?.liked||0):+patch.liked,saved:patch.saved===undefined?(existing?.saved||0):+patch.saved,note:patch.note??existing?.note??'',progress_seconds:patch.progress_seconds??existing?.progress_seconds??0,updated_at:new Date().toISOString()});
   res.json({success:true});
  }catch(err){next(err);}
 });

@@ -56,6 +56,7 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e.toString();
       });
@@ -75,7 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
         title: Text(_isLogin ? 'Login' : 'Sign Up'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings, color: Colors.white, size: 24.0),
+            icon: const Icon(Icons.tune_rounded, size: 24.0),
             onPressed: () {
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(builder: (_) => const ModeSelectionScreen()),

@@ -16,7 +16,6 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
 import { HlmDialogService } from '../components/ui/dialog/src/lib/hlm-dialog.service';
 
-import { MetricCardComponent } from '../shared/components/metric-card.component';
 import { UploadDialogComponent } from '../shared/components/upload-dialog.component';
 import { VideoPlayerDialogComponent } from '../shared/components/video-player-dialog.component';
 import { UpdateTagsDialogComponent } from '../shared/components/update-tags-dialog.component';
@@ -41,6 +40,7 @@ export interface Video {
   sourceType?:string;
   availability?:string;
   browserCompatible?:boolean;
+  state?: {saved:number;liked:number};
 }
 
 @Component({
@@ -59,7 +59,6 @@ export interface Video {
     HlmBadgeImports,
     HlmDropdownMenuImports,
 
-    MetricCardComponent
   ],
   providers: [
     provideIcons({ lucideUpload, lucideVideo, lucideDatabase, lucideFolder, lucideTag, lucideCirclePlay, lucideEllipsisVertical, lucideTrash, lucideSearch })
@@ -73,7 +72,10 @@ export class DashboardPage implements OnInit, OnDestroy {
   private request?:Subscription;
   private debounce?:ReturnType<typeof setTimeout>;
   page=1;total=0;hasMore=false;error='';
-  viewMode='table';sourceFilter='';availabilityFilter='';tagFilter='';sort='newest';
+  collection='all';
+  readonly collections=[{id:'all',label:'All videos'},{id:'saved',label:'Saved'},{id:'favorites',label:'Favorites'},{id:'continue',label:'Continue watching'}];
+  saving=new Set<string>();
+  viewMode='grid';sourceFilter='';availabilityFilter='';tagFilter='';sort='newest';
   libraryId='';
   ngOnDestroy(){this.request?.unsubscribe();clearTimeout(this.debounce);}
   private api = inject(MediaApiService);
@@ -94,6 +96,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   selectedVideos: Set<string> = new Set();
 
   ngOnInit() {
+    this.collection=this.route.snapshot.data['collection']||'all';
     this.libraryId=this.route.snapshot.queryParamMap.get('libraryId')||'';
     this.searchQuery=this.route.snapshot.queryParamMap.get('search')||'';
     this.loadData();
@@ -127,7 +130,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   loadVideos() {
     this.isLoading=true;this.error='';
     this.request?.unsubscribe();
-    const params:Record<string,string|number>={page:this.page,limit:24,sort:this.sort};
+    const params:Record<string,string|number>={page:this.page,limit:24,sort:this.sort,collection:this.collection};
     if(this.searchQuery.trim())params['search']=this.searchQuery.trim();
     if(this.selectedCategoryFilter==='uncategorized')params['includeUncategorized']='true';
     else if(this.selectedCategoryFilter!=='all')params['categoryId']=this.selectedCategoryFilter;
@@ -152,6 +155,18 @@ export class DashboardPage implements OnInit, OnDestroy {
     });
   }
 
+  selectCollection(value:string) { this.collection=value; this.applyFilters(); }
+  toggleSaved(video:Video) {
+    if(this.saving.has(video.id)) return;
+    const saved=video.state?.saved!==1;
+    this.saving.add(video.id);
+    this.api.setSaved(video.id,saved).subscribe({next:()=>{
+      video.state={liked:video.state?.liked||0,saved:saved?1:0};
+      this.saving.delete(video.id);
+      if(this.collection==='saved'&&!saved)this.loadVideos();
+      this.cdr.markForCheck();
+    },error:()=>{this.saving.delete(video.id);this.feedback.alert('Could not save this video. Please retry when connected.');this.cdr.markForCheck();}});
+  }
   applyFilters() {this.page=1;clearTimeout(this.debounce);this.debounce=setTimeout(()=>this.loadVideos(),250);}
   changePage(delta:number){this.page+=delta;this.loadVideos();}
   onFilterChange(event: Event) {
@@ -195,7 +210,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   getThumbnailUrl(url:string|undefined){return url||'';}
-  playVideo(video:Video){this.api.mediaTicket(video.id,'stream').subscribe({next:ticket=>this.dialogService.open(VideoPlayerDialogComponent,{context:{title:video.title||video.originalFilename,streamUrl:ticket.url},contentClass:'sm:max-w-[900px] w-full p-0 overflow-hidden bg-black border-0'}),error:()=>this.feedback.alert('Could not authorize playback. Please retry.')});}
+  playVideo(video:Video){this.api.mediaTicket(video.id,'stream').subscribe({next:ticket=>this.dialogService.open(VideoPlayerDialogComponent,{context:{title:video.title||video.originalFilename,streamUrl:ticket.url,videoId:video.id},showCloseButton:false,contentClass:'sm:max-w-[900px] w-full p-0 overflow-hidden bg-black border-0'}),error:()=>this.feedback.alert('Could not authorize playback. Please retry.')});}
   details(video:Video){const ref=this.dialogService.open(VideoDetailDialogComponent,{context:{video,categories:this.categories},contentClass:'sm:max-w-xl'});ref.closed$.subscribe(saved=>{if(saved)this.loadData();});}
   bulkCategory='';
   bulkAssignCategory(){this.api.bulkVideoCategory([...this.selectedVideos],this.bulkCategory||null).subscribe({next:()=>{this.selectedVideos.clear();this.loadVideos();},error:()=>this.feedback.alert('Could not assign the selected category.')});}

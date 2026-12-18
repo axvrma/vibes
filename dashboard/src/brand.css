@@ -1,16 +1,16 @@
 /* Generated from brand/tokens.json */
 :root {
-  --vibes-background: #09090B;
-  --vibes-surface: #151016;
-  --vibes-elevated: #221B28;
-  --vibes-primary: #FF3D81;
-  --vibes-secondary: #A78BFA;
+  --vibes-background: #151216;
+  --vibes-surface: #211B23;
+  --vibes-elevated: #302631;
+  --vibes-primary: #FFB0CC;
+  --vibes-secondary: #CCB5DF;
   --vibes-destructive: #FF738C;
   --vibes-success: #65D6AD;
   --vibes-warning: #F4C76B;
-  --vibes-text: #FAFAFA;
-  --vibes-muted: #ADA6B5;
-  --vibes-border: #3A3042;
+  --vibes-text: #FFF5FA;
+  --vibes-muted: #C0AAB8;
+  --vibes-border: #493947;
   --vibes-focus: #C4B5FD;
   --vibes-font: Inter, system-ui, sans-serif;
   --vibes-space-4: 4px;
@@ -21,8 +21,8 @@
   --vibes-space-32: 32px;
   --vibes-space-48: 48px;
   --vibes-space-64: 64px;
-  --vibes-radius-control: 10px;
-  --vibes-radius-card: 20px;
+  --vibes-radius-control: 24px;
+  --vibes-radius-card: 28px;
   --vibes-radius-pill: 999px;
   --vibes-motion-fast: 120ms;
   --vibes-motion-normal: 220ms;
@@ -31,16 +31,16 @@
   --vibes-elevation-dialog: 0 24px 80px #00000050;
 }
 [data-theme="light"], :root.light {
-  --vibes-background: #FBF9FC;
-  --vibes-surface: #FFFFFF;
-  --vibes-elevated: #F2EDF5;
-  --vibes-primary: #B81956;
-  --vibes-secondary: #7040CA;
+  --vibes-background: #FCF3F6;
+  --vibes-surface: #FFFBFC;
+  --vibes-elevated: #F3E3EA;
+  --vibes-primary: #A92F59;
+  --vibes-secondary: #705A8A;
   --vibes-destructive: #BC2347;
   --vibes-success: #176F51;
   --vibes-warning: #845500;
-  --vibes-text: #211725;
-  --vibes-muted: #685B71;
-  --vibes-border: #DDD3E3;
+  --vibes-text: #281F28;
+  --vibes-muted: #73616D;
+  --vibes-border: #E6D4DD;
   --vibes-focus: #7040CA;
 }

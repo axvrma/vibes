@@ -4,6 +4,18 @@ dist
 .dart_tool
 .git
 .env
+.env.*
+**/.env
+**/.env.*
+# Web images do not need native signing credentials.
+**/key.properties
+**/key.properties.*
+**/*.keystore
+**/*.jks
+**/*.p12
+**/*.pfx
+**/*.key
+**/*.mobileprovision
 *.log
 data
 coverage

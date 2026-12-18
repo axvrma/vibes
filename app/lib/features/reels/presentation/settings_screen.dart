@@ -6,6 +6,7 @@ import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/mode_selection_screen.dart';
 import '../data/video_cache_manager.dart';
 import 'package:dio/dio.dart';
+import '../../../core/widgets/pill_navigation.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -74,13 +75,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _saveAndPop() async {
+  Future<void> _saveAndPop({int? destination}) async {
     if (!_isLocalMode) await _settings.setServerUrl(_urlController.text);
     await _settings.setLocalMode(_isLocalMode);
     if (mounted) {
       setState(() => _canPop = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop(true);
+        if (mounted) Navigator.of(context).pop(destination ?? true);
       });
     }
   }
@@ -95,15 +96,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         await _saveAndPop();
       },
       child: Scaffold(
+        bottomNavigationBar: VibesPillNavigation(
+          selectedIndex: 3,
+          onSelected: (index) {
+            if (index != 3) _saveAndPop(destination: index);
+          },
+        ),
         appBar: AppBar(
           title: const Text('Settings'),
           leading: IconButton(
-            icon: Icon(
-              Icons.arrow_back,
-              color:
-                  Theme.of(context).appBarTheme.foregroundColor ?? Colors.white,
-              size: 24.0,
-            ),
+            icon: const Icon(Icons.arrow_back_rounded),
             onPressed: _saveAndPop,
           ),
         ),

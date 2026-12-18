@@ -1,10 +1,10 @@
 try {
   const savedTheme = localStorage.getItem('vibes-theme');
   document.documentElement.classList.add(
-    savedTheme === 'light' ? 'light' : 'dark',
+    savedTheme === 'dark' ? 'dark' : 'light',
   );
 } catch {
-  document.documentElement.classList.add('dark');
+  document.documentElement.classList.add('light');
 }
 import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
