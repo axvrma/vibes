@@ -1,0 +1,203 @@
+<header class="upload-header">
+  <span class="header-icon"><ng-icon hlm name="lucideUpload" size="sm" /></span>
+  <div>
+    <h2 id="upload-dialog-title">Upload videos</h2>
+    <p id="upload-dialog-description">
+      Add a new story to your private collection.
+    </p>
+  </div>
+  <button
+    hlmBtn
+    variant="ghost"
+    size="icon"
+    type="button"
+    aria-label="Close upload dialog"
+    (click)="closeDialog()"
+    [disabled]="isUploading"
+  >
+    <ng-icon hlm name="lucideX" size="sm" />
+  </button>
+</header>
+<form
+  class="upload-form"
+  [formGroup]="uploadForm"
+  (ngSubmit)="onUpload()"
+  [attr.aria-busy]="isUploading"
+>
+  <div class="upload-body">
+    @if (message) {
+      <p class="upload-message" role="alert">{{ message }}</p>
+    }
+    <input
+      #fileInput
+      type="file"
+      hidden
+      aria-label="MP4 video files"
+      accept=".mp4,video/mp4"
+      multiple
+      [disabled]="isUploading"
+      (change)="onFileSelected($event)"
+    />
+    <div
+      class="file-section"
+      [class.is-dragging]="isDragging"
+      (dragover)="onDragOver($event)"
+      (dragleave)="onDragLeave($event)"
+      (drop)="onDrop($event)"
+    >
+      @if (!selectedFiles.length) {
+        <button
+          type="button"
+          class="dropzone"
+          [disabled]="isUploading"
+          aria-label="Choose MP4 videos"
+          (click)="fileInput.click()"
+        >
+          <span class="dropzone-icon"><ng-icon hlm name="lucideUpload" /></span
+          ><strong>Drop your videos here</strong
+          ><span>or <b>browse files</b> to get started</span
+          ><small>MP4 with H.264 video · Multiple files supported</small>
+        </button>
+      } @else {
+        <div class="selection-heading">
+          <span
+            >{{ selectedFiles.length }}
+            {{ selectedFiles.length === 1 ? "video" : "videos" }} selected
+            <small>· {{ formatBytes(totalBytes) }}</small></span
+          ><button
+            type="button"
+            hlmBtn
+            variant="ghost"
+            size="sm"
+            (click)="fileInput.click()"
+            [disabled]="isUploading"
+          >
+            <ng-icon hlm name="lucidePlus" size="sm" />Add more
+          </button>
+        </div>
+        <ul class="selected-files" aria-label="Selected videos">
+          @for (file of selectedFiles; track $index; let i = $index) {
+            <li class="file-row">
+              <span class="file-icon"
+                ><ng-icon hlm name="lucideFileVideo" size="sm" /></span
+              ><span class="file-copy"
+                ><strong [title]="file.name">{{ file.name }}</strong
+                ><small>{{ formatBytes(file.size) }}</small></span
+              ><button
+                type="button"
+                hlmBtn
+                variant="ghost"
+                size="icon"
+                [attr.aria-label]="'Remove ' + file.name"
+                [disabled]="isUploading"
+                (click)="removeFile(i)"
+              >
+                <ng-icon hlm name="lucideX" size="sm" />
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+    @if (selectedFiles.length <= 1) {
+      <div class="upload-field">
+        <label for="upload-title">Title <span>optional</span></label
+        ><input
+          hlmInput
+          id="upload-title"
+          formControlName="title"
+          maxlength="300"
+          placeholder="Use the filename, or give it a title"
+        />
+        <p class="field-hint">Leave empty to use the original filename.</p>
+      </div>
+    }
+    <div class="upload-field">
+      <label for="upload-category">Category <span>optional</span></label
+      ><select id="upload-category" formControlName="categoryId">
+        <option value="">No direct category</option>
+        @for (category of dialogContext.categories; track category.id) {
+          <option [value]="category.id">{{ category.name }}</option>
+        }
+      </select>
+    </div>
+    <fieldset class="tag-field">
+      <legend>Tags <span>optional</span></legend>
+      <p class="field-hint">
+        Select any tags you’d like to add to
+        {{ selectedFiles.length > 1 ? "these videos" : "your video" }}.
+      </p>
+      <div class="tag-options">
+        @for (tag of dialogContext.availableTags; track tag.id) {
+          <button
+            type="button"
+            class="tag-option"
+            [class.selected]="isTagSelected(tag.id)"
+            [attr.aria-pressed]="isTagSelected(tag.id)"
+            [disabled]="isUploading"
+            (click)="toggleTag(tag.id)"
+          >
+            <ng-icon
+              hlm
+              [name]="isTagSelected(tag.id) ? 'lucideCheck' : 'lucidePlus'"
+              size="xs"
+            />{{ tag.name }}
+          </button>
+        } @empty {
+          <p class="field-hint">
+            No tags yet. You can organize your videos after uploading.
+          </p>
+        }
+      </div>
+    </fieldset>
+  </div>
+  <footer class="upload-footer">
+    @if (isUploading) {
+      <div class="upload-progress" role="status" aria-live="polite">
+        <span
+          >{{ uploadProgress === 100 ? "Processing" : "Uploading" }} video
+          {{ currentUploadIndex + 1 }} of {{ selectedFiles.length
+          }}<strong>{{ batchProgress }}%</strong></span
+        ><progress
+          [value]="batchProgress"
+          max="100"
+          aria-label="Upload progress"
+        ></progress>
+      </div>
+    }
+    <div class="footer-actions">
+      <span class="footer-note">{{
+        isUploading ? "Keep this window open." : "Your videos stay private."
+      }}</span
+      ><button
+        hlmBtn
+        variant="outline"
+        type="button"
+        (click)="closeDialog()"
+        [disabled]="isUploading"
+      >
+        Cancel</button
+      ><button
+        hlmBtn
+        type="submit"
+        [disabled]="!selectedFiles.length || uploadForm.invalid || isUploading"
+      >
+        @if (isUploading) {
+          <hlm-spinner class="h-4 w-4" />
+        } @else {
+          <ng-icon hlm name="lucideUpload" size="sm" />
+        }
+        {{
+          isUploading
+            ? "Uploading…"
+            : "Upload" +
+              (selectedFiles.length
+                ? " " +
+                  selectedFiles.length +
+                  (selectedFiles.length === 1 ? " video" : " videos")
+                : " videos")
+        }}
+      </button>
+    </div>
+  </footer>
+</form>

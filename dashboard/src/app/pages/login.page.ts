@@ -1,6 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormBuilder, Validators, ReactiveFormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { PwaService } from '../services/pwa.service';
+import { RouterLink, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { CommonModule } from '@angular/common';
 
@@ -13,13 +14,21 @@ import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 
 import { provideIcons } from '@ng-icons/core';
-import { lucideClapperboard, lucideMail, lucideLock, lucideEye, lucideEyeOff } from '@ng-icons/lucide';
+import {
+  lucideClapperboard,
+  lucideMail,
+  lucideLock,
+  lucideEye,
+  lucideEyeOff,
+  lucideArrowRight,
+} from '@ng-icons/lucide';
 
 @Component({
   selector: 'app-login-page',
   standalone: true,
   imports: [
-    CommonModule, 
+    CommonModule,
+    RouterLink,
     ReactiveFormsModule,
     HlmCardImports,
     HlmInputImports,
@@ -27,21 +36,31 @@ import { lucideClapperboard, lucideMail, lucideLock, lucideEye, lucideEyeOff } f
     HlmIconImports,
     HlmLabelImports,
     HlmSpinnerImports,
-    HlmFieldImports
+    HlmFieldImports,
   ],
   providers: [
-    provideIcons({ lucideClapperboard, lucideMail, lucideLock, lucideEye, lucideEyeOff })
+    provideIcons({
+      lucideClapperboard,
+      lucideMail,
+      lucideLock,
+      lucideEye,
+      lucideEyeOff,
+      lucideArrowRight,
+    }),
   ],
-  templateUrl: './login.page.html'
+  templateUrl: './login.page.html',
+  styleUrl: './login.page.scss',
 })
 export class LoginPage {
+  private readonly cdr = inject(ChangeDetectorRef);
+  readonly pwa = inject(PwaService);
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
 
   loginForm = this.fb.group({
     email: ['', [Validators.required, Validators.email]],
-    password: ['', Validators.required]
+    password: ['', Validators.required],
   });
 
   isLoading = false;
@@ -50,6 +69,8 @@ export class LoginPage {
 
   onSubmit() {
     this.errorMessage = '';
+    if (this.isLoading || !this.pwa.online()) return;
+    this.loginForm.markAllAsTouched();
     if (this.loginForm.valid) {
       this.isLoading = true;
       this.auth.login(this.loginForm.value).subscribe({
@@ -58,8 +79,13 @@ export class LoginPage {
         },
         error: (err) => {
           this.isLoading = false;
-          this.errorMessage = err.error?.error?.message || 'Login failed';
-        }
+          this.errorMessage =
+            err.status === 0
+              ? 'Could not reach your server. Check your connection and try again.'
+              : err.error?.error?.message ||
+                'Sign-in failed. Check your email and password.';
+          this.cdr.markForCheck();
+        },
       });
     }
   }

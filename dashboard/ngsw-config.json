@@ -12,7 +12,14 @@
           "/index.html",
           "/manifest.webmanifest",
           "/*.css",
-          "/*.js"
+          "/*.js",
+          "/brand.svg",
+          "/fonts/inter.woff2",
+          "/icons/icon-192x192.png",
+          "/icons/icon-512x512.png",
+          "/icons/maskable-192x192.png",
+          "/icons/maskable-512x512.png",
+          "/fonts/inter.css"
         ]
       }
     },
@@ -26,5 +33,13 @@
         ]
       }
     }
+  ],
+  "navigationUrls": [
+    "/**",
+    "!/**/*.*",
+    "!/**/*__*",
+    "!/**/*__*/**",
+    "!/api/**",
+    "!/dashboard/api/**"
   ]
 }

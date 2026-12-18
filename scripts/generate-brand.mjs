@@ -90,6 +90,21 @@ for (const [p, size] of [
   await write(p, buf);
 }
 await write("dashboard/public/brand.svg", mark);
+// Installable dashboard icons use the same monogram as the app and favicon.
+for (const size of [72, 96, 128, 144, 152, 192, 384, 512]) {
+  await write(
+    `dashboard/public/icons/icon-${size}x${size}.png`,
+    await sharp(Buffer.from(square)).flatten({ background: '#151016' }).resize(size).png().toBuffer(),
+  );
+}
+const dashboardMaskable = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#151016"/><g transform="translate(6.4 6.4) scale(.8)">${mark.replace(/<svg[^>]*>|<\/svg>|<rect[^>]*\/>/g, "")}</g></svg>`;
+for (const size of [192, 512]) {
+  await write(
+    `dashboard/public/icons/maskable-${size}x${size}.png`,
+    await sharp(Buffer.from(dashboardMaskable)).resize(size).png().toBuffer(),
+  );
+}
+
 // Existing launcher tooling reads these assets.
 await write(
   "app/assets/icons/ic_launcher_background.png",

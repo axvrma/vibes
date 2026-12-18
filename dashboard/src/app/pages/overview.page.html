@@ -1,0 +1,276 @@
+<div class="overview">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">YOUR WORKSPACE</p>
+      <h1>Overview</h1>
+      <p class="page-description">
+        A little perspective on your private video universe.
+      </p>
+    </div>
+    <div class="heading-actions">
+      <span class="today">{{today | date:'EEE, MMM d, y'}}</span
+      ><button
+        hlmBtn
+        variant="outline"
+        size="sm"
+        (click)="load()"
+        [disabled]="loading || !pwa.online()"
+        aria-label="Refresh overview"
+      >
+        <ng-icon
+          hlm
+          name="lucideRefreshCw"
+          size="sm"
+          [class.spinning]="loading"
+        />Refresh
+      </button>
+    </div>
+  </header>
+  @if (error) {
+  <div class="error-state" role="alert">
+    <ng-icon hlm name="lucideCircleAlert" size="sm" /><span>{{error}}</span
+    ><button hlmBtn variant="outline" size="sm" (click)="load()">
+      Try again
+    </button>
+  </div>
+  } @if (!summary && loading) {
+  <div class="metric-grid" role="status" aria-label="Loading overview">
+    @for (item of [1,2,3,4]; track item) {
+    <div class="metric skeleton">
+      <span></span><strong></strong><span></span>
+    </div>
+    }
+  </div>
+  <div class="panel loading-panel">Gathering your collection…</div>
+  } @if (summary; as s) {
+  <section class="welcome-banner">
+    <div>
+      <span class="banner-label"><span></span>ALL YOUR STORIES, ONE PLACE</span>
+      <h2>Your collection, at a glance<span>.</span></h2>
+      <p>Keep it organized. Make room for what’s next.</p>
+      <a hlmBtn size="sm" routerLink="/dashboard/videos"
+        >Explore your videos<ng-icon hlm name="lucideArrowRight" size="sm"
+      /></a>
+    </div>
+    <div class="banner-art" aria-hidden="true">
+      <div class="art-orbit orbit-one"></div>
+      <div class="art-orbit orbit-two"></div>
+      <div class="art-orbit orbit-three"></div>
+      <div class="art-mark">
+        <img src="brand.svg" alt="" width="72" height="72" />
+      </div>
+      <span class="art-star star-one">+</span
+      ><span class="art-star star-two">+</span>
+    </div>
+  </section>
+  <div class="metric-grid">
+    <a class="metric" routerLink="/dashboard/videos"
+      ><div class="metric-top">
+        <span>Total videos</span
+        ><ng-icon hlm name="lucideClapperboard" size="sm" />
+      </div>
+      <strong>{{s.totalVideos | number}}</strong>
+      <div class="metric-bottom">
+        <span>Stories in your collection</span
+        ><ng-icon hlm name="lucideArrowUpRight" size="sm" /></div
+    ></a>
+    <a class="metric" routerLink="/dashboard/libraries"
+      ><div class="metric-top">
+        <span>Media libraries</span
+        ><ng-icon hlm name="lucideFolder" size="sm" />
+      </div>
+      <strong>{{s.libraries | number}}</strong>
+      <div class="metric-bottom">
+        <span>Connected to your workspace</span
+        ><ng-icon hlm name="lucideArrowUpRight" size="sm" /></div
+    ></a>
+    <div class="metric">
+      <div class="metric-top">
+        <span>Media size</span><ng-icon hlm name="lucideHardDrive" size="sm" />
+      </div>
+      <strong>{{bytes(s.totalSizeBytes)}}</strong>
+      <div class="metric-bottom">
+        <span>Logical size, including originals</span>
+      </div>
+    </div>
+    <a class="metric" routerLink="/dashboard/tags"
+      ><div class="metric-top">
+        <span>Collection tags</span><ng-icon hlm name="lucideTag" size="sm" />
+      </div>
+      <strong>{{s.totalTags | number}}</strong>
+      <div class="metric-bottom">
+        <span>A place for every detail</span
+        ><ng-icon hlm name="lucideArrowUpRight" size="sm" /></div
+    ></a>
+  </div>
+  <div class="overview-columns">
+    <section class="panel recent-panel">
+      <header class="panel-heading">
+        <div>
+          <h2>Recently added</h2>
+          <p>The latest stories in your collection.</p>
+        </div>
+        <a class="text-link" routerLink="/dashboard/videos"
+          >View all<ng-icon hlm name="lucideArrowUpRight" size="sm"
+        /></a>
+      </header>
+      @if (s.recentAdditions.length) {
+      <div class="list-column-labels"><span>VIDEO</span><span>ADDED</span></div>
+      @for (video of s.recentAdditions | slice:0:5; track video.id) {
+      <a
+        class="recent-row"
+        routerLink="/dashboard/videos"
+        [queryParams]="{search: video.title}"
+        ><span
+          class="video-symbol"
+          [class.external]="video.source_type === 'external'"
+          ><ng-icon
+            hlm
+            [name]="video.source_type === 'external' ? 'lucideFolder' : 'lucideClapperboard'"
+            size="sm" /></span
+        ><span class="video-info"
+          ><strong>{{video.title || 'Untitled video'}}</strong
+          ><small
+            >{{video.source_type === 'external' ? 'External library' : 'Direct
+            upload'}}</small
+          ></span
+        ><time>{{video.created_at | date:'MMM d, y'}}</time
+        ><ng-icon hlm name="lucideArrowUpRight" size="sm" class="row-arrow"
+      /></a>
+      } } @else {
+      <div class="empty-state">
+        <span class="empty-icon"
+          ><ng-icon hlm name="lucideClapperboard"
+        /></span>
+        <h3>Your next story starts here</h3>
+        <p>
+          Upload a video or connect a library to bring your collection to life.
+        </p>
+        <a
+          hlmBtn
+          variant="outline"
+          size="sm"
+          routerLink="/dashboard/videos"
+          [queryParams]="{upload: true}"
+          >Add your first video<ng-icon hlm name="lucideArrowRight" size="sm"
+        /></a>
+      </div>
+      }
+    </section>
+    <section class="panel collection-panel">
+      <header class="panel-heading">
+        <div>
+          <h2>Collection breakdown</h2>
+          <p>Two ways to make it yours.</p>
+        </div>
+        <ng-icon hlm name="lucideHardDrive" size="sm" class="muted-icon" />
+      </header>
+      <div class="collection-total">
+        <strong>{{s.totalVideos | number}}</strong><span>videos in total</span>
+      </div>
+      <div
+        class="distribution-bar"
+        role="img"
+        [attr.aria-label]="s.indexedVideos + ' indexed videos and ' + s.uploadedVideos + ' uploaded videos'"
+      >
+        <span class="indexed-bar" [style.width.%]="indexedPercent"></span
+        ><span
+          class="uploaded-bar"
+          [style.width.%]="s.uploadedVideos ? 100-indexedPercent : 0"
+        ></span>
+      </div>
+      <div class="distribution-row">
+        <span><i class="legend-dot indexed-dot"></i>External libraries</span
+        ><strong>{{s.indexedVideos | number}}</strong>
+      </div>
+      <div class="distribution-row">
+        <span><i class="legend-dot uploaded-dot"></i>Direct uploads</span
+        ><strong>{{s.uploadedVideos | number}}</strong>
+      </div>
+      <div class="collection-footnote">
+        <ng-icon hlm name="lucideFolder" size="sm" />
+        <p>
+          External videos stay in their original folders. Your collection stays
+          connected.
+        </p>
+      </div>
+    </section>
+  </div>
+  <section class="panel activity-panel">
+    <header class="panel-heading">
+      <div>
+        <h2>Library activity</h2>
+        <p>A pulse on what’s happening behind the scenes.</p>
+      </div>
+      <a class="text-link" routerLink="/dashboard/libraries"
+        >Manage libraries<ng-icon hlm name="lucideArrowUpRight" size="sm"
+      /></a>
+    </header>
+    <div class="activity-summary">
+      <span
+        ><i class="legend-dot" [class.warning-dot]="s.processingQueue > 0"></i
+        >{{s.processingQueue}} queued or running</span
+      ><span [class.has-errors]="s.failedScans > 0"
+        ><ng-icon
+          hlm
+          [name]="s.failedScans ? 'lucideCircleAlert' : 'lucideCheck'"
+          size="xs"
+        />{{s.failedScans}} failed or interrupted</span
+      ><span class="updated-at">Updated {{updatedAt | date:'shortTime'}}</span>
+    </div>
+    @for (scan of s.recentScans | slice:0:3; track scan.id) {
+    <div class="scan-row">
+      <span class="scan-icon"
+        ><ng-icon hlm name="lucideActivity" size="sm" /></span
+      ><span class="scan-info"
+        ><strong>{{scan.library_name}}</strong
+        ><small
+          >{{scan.added_count}} added · {{scan.failed_count}} errors</small
+        ></span
+      ><span
+        class="status-badge"
+        [class.status-failed]="['failed','interrupted'].includes(scan.status)"
+        [class.status-running]="['running','queued'].includes(scan.status)"
+        >{{scan.status}}</span
+      ><time
+        >{{(scan.completed_at || scan.started_at) | date:'MMM d, h:mm a'}}</time
+      >
+    </div>
+    } @empty {
+    <div class="activity-empty">
+      <ng-icon hlm name="lucideClock" size="sm" /><span
+        >No scans yet. Connect a library and run your first refresh.</span
+      >
+    </div>
+    }
+  </section>
+  <section class="quick-actions" aria-label="Quick actions">
+    <a
+      class="quick-action"
+      routerLink="/dashboard/videos"
+      [queryParams]="{upload: true}"
+      ><span class="quick-icon"
+        ><ng-icon hlm name="lucideUpload" size="sm" /></span
+      ><span
+        ><strong>Upload a video</strong
+        ><small>Make room for a new story.</small></span
+      ><ng-icon hlm name="lucideArrowUpRight" size="sm"
+    /></a>
+    <a class="quick-action" routerLink="/dashboard/libraries"
+      ><span class="quick-icon"
+        ><ng-icon hlm name="lucideFolder" size="sm" /></span
+      ><span
+        ><strong>Connect a library</strong
+        ><small>Bring your existing folders along.</small></span
+      ><ng-icon hlm name="lucideArrowUpRight" size="sm"
+    /></a>
+    <a class="quick-action" routerLink="/dashboard/categories"
+      ><span class="quick-icon"><ng-icon hlm name="lucideTag" size="sm" /></span
+      ><span
+        ><strong>Keep things organized</strong
+        ><small>Give every video a place.</small></span
+      ><ng-icon hlm name="lucideArrowUpRight" size="sm"
+    /></a>
+  </section>
+  }
+</div>

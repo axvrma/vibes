@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MediaApiService } from '../services/media-api.service';
 
@@ -51,6 +51,8 @@ export interface Summary {
 export class AnalyticsPage implements OnInit {
   private api = inject(MediaApiService);
 
+  private readonly cdr = inject(ChangeDetectorRef);
+  error = '';
   summary: Summary | null = null;
   isLoading = true;
 
@@ -60,13 +62,17 @@ export class AnalyticsPage implements OnInit {
 
   loadData() {
     this.isLoading = true;
+    this.error = '';
     this.api.getSummary().subscribe({
       next: (s) => {
         this.summary = s;
         this.isLoading = false;
+        this.cdr.markForCheck();
       },
       error: () => {
         this.isLoading = false;
+        this.error = 'Could not load analytics. Check your connection and try again.';
+        this.cdr.markForCheck();
       }
     });
   }

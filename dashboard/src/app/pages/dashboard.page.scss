@@ -1,1 +1,50 @@
-/* Styles moved to Tailwind classes */
+:host {
+  display: block;
+}
+.video-filters select {
+  font-size: 12px;
+}
+@media (max-width: 767px) {
+  .video-page > header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .video-search,
+  .category-filter {
+    width: 100%;
+  }
+  .video-page [hlmCardHeader] > div {
+    width: 100%;
+  }
+  .video-page [hlmCardHeader] > div > div {
+    flex: 1 1 100%;
+  }
+  .video-filters {
+    padding-inline: 18px;
+    gap: 10px;
+  }
+  .video-filters select {
+    width: calc(50% - 5px);
+    min-width: 0;
+    font-size: 14px;
+  }
+  .mobile-video-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .mobile-video-row > .flex-1 {
+    flex-basis: calc(100% - 130px);
+  }
+  .mobile-video-actions {
+    flex-direction: row;
+    margin-left: auto;
+    gap: 8px;
+  }
+  .mobile-video-actions > * {
+    margin-top: 0;
+  }
+  .video-pagination {
+    padding: 18px;
+    font-size: 12px;
+  }
+}

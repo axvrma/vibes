@@ -1,13 +1,100 @@
-import {Component,OnInit,inject,ChangeDetectorRef} from '@angular/core';
-import {CommonModule} from '@angular/common';
-import {RouterLink} from '@angular/router';
-import {HlmCardImports} from '@spartan-ng/helm/card';
-import {HlmButtonImports} from '@spartan-ng/helm/button';
-import {MediaApiService} from '../services/media-api.service';
-import {Overview} from '../services/media.models';
-@Component({standalone:true,imports:[CommonModule,RouterLink,HlmCardImports,HlmButtonImports],template:`<div class="max-w-7xl mx-auto space-y-8"><header><p class="text-primary text-sm">YOUR SPACE. YOUR STORIES. YOUR VIBE.</p><h1 class="text-3xl font-bold mt-2">Your private video universe</h1><p class="text-muted-foreground mt-2">A clear view of your collection and the server behind it.</p></header>@if(error){<p role="alert">{{error}} <button hlmBtn (click)="load()">Retry</button></p>}@if(!summary&&!error){<p role="status">Loading overview…</p>}@if(summary;as s){<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">@for(metric of metrics;track metric.label){<div hlmCard class="p-6"><p class="text-muted-foreground text-sm">{{metric.label}}</p><p class="text-3xl font-semibold mt-3">{{metric.value}}</p></div>}</div><div class="flex flex-wrap gap-3"><a hlmBtn routerLink="/dashboard/videos">Manage videos</a><a hlmBtn variant="outline" routerLink="/dashboard/libraries">Refresh a library</a></div><div class="grid gap-6 lg:grid-cols-2"><section hlmCard class="p-6"><h2 class="text-xl font-semibold mb-4">Recently added</h2>@for(video of s.recentAdditions;track video.id){<div class="border-b py-3"><p>{{video.title}}</p><p class="text-sm text-muted-foreground">{{video.source_type==='external'?'External library':'Uploaded'}} · {{video.created_at | date:'medium'}}</p></div>}@empty{<p class="text-muted-foreground">Connect a library or upload your first video.</p>}</section><section hlmCard class="p-6"><h2 class="text-xl font-semibold mb-4">Recent scan activity</h2>@for(scan of s.recentScans;track scan.id){<div class="border-b py-3"><p>{{scan.library_name}} · {{scan.status}}</p><p class="text-sm text-muted-foreground">{{scan.added_count}} added · {{scan.failed_count}} errors · {{scan.completed_at | date:'medium'}}</p></div>}@empty{<p class="text-muted-foreground">No library scans yet.</p>}</section></div>}</div>`})
+import {
+  Component,
+  OnInit,
+  inject,
+  ChangeDetectorRef,
+  DestroyRef,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmIconImports } from '@spartan-ng/helm/icon';
+import { provideIcons } from '@ng-icons/core';
+import {
+  lucideArrowUpRight,
+  lucideArrowRight,
+  lucideClapperboard,
+  lucideFolder,
+  lucideHardDrive,
+  lucideTag,
+  lucideRefreshCw,
+  lucideUpload,
+  lucideActivity,
+  lucideCheck,
+  lucideClock,
+  lucideCircleAlert,
+} from '@ng-icons/lucide';
+import { MediaApiService } from '../services/media-api.service';
+import { Overview } from '../services/media.models';
+import { PwaService } from '../services/pwa.service';
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, RouterLink, HlmButtonImports, HlmIconImports],
+  providers: [
+    provideIcons({
+      lucideArrowUpRight,
+      lucideArrowRight,
+      lucideClapperboard,
+      lucideFolder,
+      lucideHardDrive,
+      lucideTag,
+      lucideRefreshCw,
+      lucideUpload,
+      lucideActivity,
+      lucideCheck,
+      lucideClock,
+      lucideCircleAlert,
+    }),
+  ],
+  templateUrl: './overview.page.html',
+  styleUrl: './overview.page.scss',
+})
 export class OverviewPage implements OnInit {
- private api=inject(MediaApiService);private cdr=inject(ChangeDetectorRef);summary?:Overview;error='';metrics:{label:string;value:string|number}[]=[];
- ngOnInit(){this.load();}
- load(){this.error='';this.api.getSummary().subscribe({next:s=>{this.summary=s;this.metrics=[{label:'Videos indexed',value:s.indexedVideos},{label:'Videos uploaded',value:s.uploadedVideos},{label:'Libraries connected',value:s.libraries},{label:'Logical storage tracked',value:`${(s.totalSizeBytes/1e9).toFixed(2)} GB`},{label:'Failed or interrupted scans',value:s.failedScans},{label:'Queued or running scans',value:s.processingQueue}];this.cdr.markForCheck();},error:()=>{this.error='Could not load server overview.';this.cdr.markForCheck();}});}
+  private readonly api = inject(MediaApiService);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly pwa = inject(PwaService);
+  summary?: Overview;
+  error = '';
+  loading = false;
+  updatedAt?: Date;
+  readonly today = new Date();
+
+  ngOnInit() {
+    this.load();
+  }
+  load() {
+    if (this.loading) return;
+    this.error = '';
+    this.loading = true;
+    this.api
+      .getSummary()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (summary) => {
+          this.summary = summary;
+          this.updatedAt = new Date();
+          this.loading = false;
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          this.error =
+            'Could not load your overview. Check your connection and try again.';
+          this.loading = false;
+          this.cdr.markForCheck();
+        },
+      });
+  }
+  get indexedPercent() {
+    const total =
+      (this.summary?.indexedVideos || 0) + (this.summary?.uploadedVideos || 0);
+    return total ? ((this.summary?.indexedVideos || 0) / total) * 100 : 0;
+  }
+  bytes(value: number) {
+    if (!value) return '0 B';
+    const unit = Math.min(Math.floor(Math.log(value) / Math.log(1024)), 4);
+    return `${(value / Math.pow(1024, unit)).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${['B', 'KB', 'MB', 'GB', 'TB'][unit]}`;
+  }
 }

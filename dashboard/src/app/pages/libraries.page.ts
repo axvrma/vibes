@@ -64,6 +64,8 @@ export class LibrariesPage implements OnInit, OnDestroy {
     this.poll?.unsubscribe();
   }
   load() {
+    this.error = '';
+    this.loading = true;
     forkJoin({
       libraries: this.api.getLibraries(),
       roots: this.api.getMediaRoots(),

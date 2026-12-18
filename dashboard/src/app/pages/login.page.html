@@ -1,64 +1,104 @@
-<div class="flex min-h-screen items-center justify-center bg-muted/20 p-4">
-  <section hlmCard class="w-full min-w-0 max-w-[500px] shadow-lg border">
-    <div hlmCardHeader class="flex flex-col items-center space-y-4 pb-6 pt-8">
-      <div class="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-        <ng-icon hlm name="lucideClapperboard" class="h-6 w-6 text-primary"></ng-icon>
+<div class="login-page">
+  <a class="login-brand" routerLink="/login" aria-label="Vibes sign in"
+    ><img src="brand.svg" alt="" width="38" height="38" /><span
+      >vibes<span>.</span></span
+    ></a
+  >
+  <div class="login-layout">
+    <section class="login-intro" aria-label="Welcome to Vibes">
+      <span class="intro-label">YOUR SPACE. YOUR STORIES. YOUR VIBE.</span>
+      <h1>A home for<br />your video<br /><span>universe.</span></h1>
+      <p>A little more organized.<br />A lot more yours.</p>
+      <div class="intro-footnote">
+        <span></span>Private by design. Made for you.
       </div>
-      <div class="text-center">
-        <h3 hlmCardTitle class="text-2xl font-bold tracking-tight">Vibes Dashboard</h3>
-        <p hlmCardDescription class="mt-1.5 text-sm text-muted-foreground">Sign in to manage your private media</p>
+      <div class="intro-orbit" aria-hidden="true"></div>
+    </section>
+    <section class="login-form-panel">
+      <div class="login-form-heading">
+        <span class="form-eyebrow">WELCOME BACK</span>
+        <h2>Make yourself at home.</h2>
+        <p>Sign in to manage your private collection.</p>
       </div>
-    </div>
-
-    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="flex flex-col">
-      <div hlmCardContent class="space-y-4 pb-4">
-
-        <!-- Error Message -->
-        <div *ngIf="errorMessage" class="rounded-md bg-destructive/15 p-3 text-sm text-destructive font-medium text-center">
-          {{ errorMessage }}
-        </div>
-
-        <fieldset hlmFieldSet>
-          <div hlmFieldGroup class="gap-4">
-            <!-- Email Field -->
-            <div hlmField class="gap-2">
-              <label hlmFieldLabel for="email">Email Address</label>
-              <div class="relative flex items-center">
-                <ng-icon hlm name="lucideMail" class="absolute left-3 h-4 w-4 text-muted-foreground"></ng-icon>
-                <input hlmInput id="email" type="email" formControlName="email" class="pl-9 w-full" placeholder="admin@example.com" />
-              </div>
-              <p *ngIf="loginForm.get('email')?.touched && loginForm.get('email')?.hasError('required')" hlmHint class="text-destructive">
-                Email is required
-              </p>
-              <p *ngIf="loginForm.get('email')?.touched && loginForm.get('email')?.hasError('email')" hlmHint class="text-destructive">
-                Please enter a valid email address
-              </p>
-            </div>
-
-            <!-- Password Field -->
-            <div hlmField class="gap-2">
-              <label hlmFieldLabel for="password">Password</label>
-              <div class="relative flex items-center">
-                <ng-icon hlm name="lucideLock" class="absolute left-3 h-4 w-4 text-muted-foreground"></ng-icon>
-                <input hlmInput id="password" [type]="hidePassword ? 'password' : 'text'" formControlName="password" class="pl-9 pr-9 w-full" placeholder="••••••••" />
-                <button type="button" [attr.aria-label]="hidePassword ? 'Show password' : 'Hide password'" class="absolute right-1 p-2 text-muted-foreground hover:text-foreground focus:outline-none" (click)="hidePassword = !hidePassword">
-                  <ng-icon hlm [name]="hidePassword ? 'lucideEyeOff' : 'lucideEye'" class="h-4 w-4"></ng-icon>
-                </button>
-              </div>
-              <p *ngIf="loginForm.get('password')?.touched && loginForm.get('password')?.hasError('required')" hlmHint class="text-destructive">
-                Password is required
-              </p>
-            </div>
+      <form [formGroup]="loginForm" (ngSubmit)="onSubmit()">
+        @if (errorMessage) {
+        <div class="login-error" role="alert">{{errorMessage}}</div>
+        }
+        <div class="form-field">
+          <label for="email">Email address</label>
+          <div class="input-wrapper">
+            <ng-icon hlm name="lucideMail" size="sm" /><input
+              hlmInput
+              id="email"
+              type="email"
+              formControlName="email"
+              autocomplete="username"
+              placeholder="you@example.com"
+              [attr.aria-invalid]="loginForm.controls.email.touched && loginForm.controls.email.invalid"
+              aria-describedby="email-error"
+            />
           </div>
-        </fieldset>
-      </div>
-
-      <div hlmCardFooter class="pt-2 pb-6">
-        <button hlmBtn type="submit" class="w-full" [disabled]="loginForm.invalid || isLoading">
-          <hlm-spinner *ngIf="isLoading" class="mr-2 h-4 w-4"></hlm-spinner>
-          {{ isLoading ? 'Signing in...' : 'Sign In' }}
+          <div id="email-error">
+            @if (loginForm.controls.email.touched &&
+            loginForm.controls.email.invalid) {
+            <p class="field-error">Enter a valid email address.</p>
+            }
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="password">Password</label>
+          <div class="input-wrapper">
+            <ng-icon hlm name="lucideLock" size="sm" /><input
+              hlmInput
+              id="password"
+              [type]="hidePassword ? 'password' : 'text'"
+              formControlName="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              [attr.aria-invalid]="loginForm.controls.password.touched && loginForm.controls.password.invalid"
+              aria-describedby="password-error"
+            /><button
+              type="button"
+              class="password-toggle"
+              [attr.aria-label]="hidePassword ? 'Show password' : 'Hide password'"
+              [attr.aria-pressed]="!hidePassword"
+              (click)="hidePassword = !hidePassword"
+            >
+              <ng-icon
+                hlm
+                [name]="hidePassword ? 'lucideEye' : 'lucideEyeOff'"
+                size="sm"
+              />
+            </button>
+          </div>
+          <div id="password-error">
+            @if (loginForm.controls.password.touched &&
+            loginForm.controls.password.invalid) {
+            <p class="field-error">Enter your password.</p>
+            }
+          </div>
+        </div>
+        <button
+          hlmBtn
+          type="submit"
+          class="sign-in-button"
+          [disabled]="loginForm.invalid || isLoading || !pwa.online()"
+        >
+          @if (isLoading) { <hlm-spinner class="h-4 w-4" /> }{{isLoading ?
+          'Signing in…' : 'Sign in to your workspace'}}<ng-icon
+            hlm
+            name="lucideArrowRight"
+            size="sm"
+          />
         </button>
-      </div>
-    </form>
-  </section>
+      </form>
+      <p class="login-help">
+        Your account is managed by your server administrator.<br />Need access?
+        Get in touch with them to get started.
+      </p>
+    </section>
+  </div>
+  <footer class="login-footer">
+    <span>Your private video universe.</span><span>Vibes 2.3</span>
+  </footer>
 </div>

@@ -64,6 +64,7 @@ export interface Video {
   providers: [
     provideIcons({ lucideUpload, lucideVideo, lucideDatabase, lucideFolder, lucideTag, lucideCirclePlay, lucideEllipsisVertical, lucideTrash, lucideSearch })
   ],
+  styleUrl: './dashboard.page.scss',
   templateUrl: './dashboard.page.html'
 })
 export class DashboardPage implements OnInit, OnDestroy {
@@ -87,12 +88,14 @@ export class DashboardPage implements OnInit, OnDestroy {
   availableTags: any[] = [];
   isLoading = true;
 
+  private uploadRequested = false;
   searchQuery = '';
   selectedCategoryFilter = 'all';
   selectedVideos: Set<string> = new Set();
 
   ngOnInit() {
     this.libraryId=this.route.snapshot.queryParamMap.get('libraryId')||'';
+    this.searchQuery=this.route.snapshot.queryParamMap.get('search')||'';
     this.loadData();
   }
 
@@ -108,6 +111,10 @@ export class DashboardPage implements OnInit, OnDestroy {
         this.availableTags = res.tags;
         this.categories = res.categories;
         this.loadVideos();
+        if (this.route.snapshot.queryParamMap.get('upload') === 'true' && !this.uploadRequested) {
+          this.uploadRequested = true;
+          this.openUploadDialog();
+        }
       },
       error: (err) => {
         this.error=err.error?.error?.message||'Could not load your collection. Retry when connected.';
@@ -196,7 +203,11 @@ export class DashboardPage implements OnInit, OnDestroy {
   openUploadDialog() {
     const dialogRef = this.dialogService.open(UploadDialogComponent, {
       context: { availableTags: this.availableTags,categories:this.categories },
-      contentClass: 'sm:max-w-lg'
+      contentClass: 'upload-dialog-shell',
+      showCloseButton: false,
+      ariaLabelledBy: 'upload-dialog-title',
+      ariaDescribedBy: 'upload-dialog-description',
+      disableClose: true
     });
 
     dialogRef.closed$.subscribe(result => {
