@@ -1,3 +1,4 @@
+import type { Mock, MockedObject } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
@@ -6,13 +7,15 @@ import { MediaApiService } from '../../services/media-api.service';
 import { UploadDialogComponent } from './upload-dialog.component';
 
 describe('Video upload dialog', () => {
-  let api: jasmine.SpyObj<MediaApiService>;
-  let close: jasmine.Spy;
+  let api: MockedObject<Pick<MediaApiService, 'uploadVideo'>>;
+  let close: Mock;
   const video = (name = 'a-video-with-a-long-original-filename.mp4') =>
     new File(['test'], name, { type: 'video/mp4', lastModified: 1 });
   beforeEach(() => {
-    api = jasmine.createSpyObj('MediaApiService', ['uploadVideo']);
-    close = jasmine.createSpy('close');
+    api = {
+      uploadVideo: vi.fn().mockName('MediaApiService.uploadVideo'),
+    };
+    close = vi.fn().mockName('close');
     TestBed.configureTestingModule({
       imports: [UploadDialogComponent],
       providers: [
@@ -72,7 +75,7 @@ describe('Video upload dialog', () => {
   });
   it('locks the queue during an upload and preserves the selected metadata', async () => {
     const events = new Subject<HttpEvent<unknown>>();
-    api.uploadVideo.and.returnValue(events);
+    api.uploadVideo.mockReturnValue(events);
     const page = TestBed.createComponent(
       UploadDialogComponent,
     ).componentInstance;
@@ -88,10 +91,10 @@ describe('Video upload dialog', () => {
     page.removeFile(0);
     page.onEscape();
     expect(page.selectedFiles.length).toBe(1);
-    expect(page.uploadForm.disabled).toBeTrue();
+    expect(page.uploadForm.disabled).toBe(true);
     expect(close).not.toHaveBeenCalled();
     expect(api.uploadVideo).toHaveBeenCalledTimes(1);
-    const data = api.uploadVideo.calls.mostRecent().args[0];
+    const data = api.uploadVideo.mock.lastCall![0];
     expect(data.get('title')).toBe('My title');
     expect(data.get('tags')).toBe('["ideas"]');
     events.next({ type: HttpEventType.UploadProgress, loaded: 2, total: 4 });
@@ -101,7 +104,7 @@ describe('Video upload dialog', () => {
     expect(close).toHaveBeenCalledWith(true);
   });
   it('retains only failed files for retry and refreshes the collection after partial success', async () => {
-    api.uploadVideo.and.callFake((data) =>
+    api.uploadVideo.mockImplementation((data) =>
       (data.get('video') as File).name === 'bad.mp4'
         ? throwError(() => ({
             error: { error: { message: 'Unsupported codec' } },
@@ -115,7 +118,7 @@ describe('Video upload dialog', () => {
     await page.onUpload();
     expect(page.selectedFiles.map((file) => file.name)).toEqual(['bad.mp4']);
     expect(page.message).toContain('Unsupported codec');
-    expect(page.uploadForm.enabled).toBeTrue();
+    expect(page.uploadForm.enabled).toBe(true);
     page.closeDialog();
     expect(close).toHaveBeenCalledWith(true);
   });

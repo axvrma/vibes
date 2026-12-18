@@ -16,12 +16,28 @@ Open `http://localhost:4200/`. The development server proxies `/api` to the back
 ## Validation
 
 ```sh
-npm test -- --watch=false --browsers=ChromeHeadless
+npx playwright install chromium
+npm test -- --watch=false
 npm run build
 npm run build -- --base-href /dashboard/
+npm run check
 ```
 
-Chrome must be installed for the headless tests. See [dashboard review and browser validation](../docs/DASHBOARD-REWORK.md) for the changes, tested workflows, and limitations.
+Tests use Angular's Vitest runner with headless Chromium through Playwright. On
+Linux CI, install browser system dependencies with `npx playwright install --with-deps chromium`.
+To use an existing Chrome installation instead, set `CHROME_BIN` to its executable
+path. `npm run check` runs the production build, browser unit tests and the full
+dependency audit. The migration follows the [Angular testing guide](https://angular.dev/guide/testing/migrating-to-vitest).
+
+Helm components are checked in under `src/app/components/ui`; the optional Spartan
+code generator is not an installed dependency. Production Tailwind sources in
+`src/styles.css` include the application and its used Helm primitive directories.
+Add a primitive's directory there when integrating another component. The test
+stylesheet also scans the unused component gallery so its tests retain styles.
+
+See [dashboard review and browser validation](../docs/DASHBOARD-REWORK.md) for the
+interface workflows, and [the integrity review](../docs/INTEGRITY-2026-12-18.md) for
+the dependency and bundle-size results.
 
 ## Production and PWA
 

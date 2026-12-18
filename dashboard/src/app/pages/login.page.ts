@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormBuilder, Validators, ReactiveFormsModule } from '@angular/forms';
+import { AppNoticesComponent } from '../shared/components/app-notices.component';
 import { PwaService } from '../services/pwa.service';
 import { RouterLink, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
@@ -27,6 +28,7 @@ import {
   selector: 'app-login-page',
   standalone: true,
   imports: [
+    AppNoticesComponent,
     CommonModule,
     RouterLink,
     ReactiveFormsModule,

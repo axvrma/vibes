@@ -2,8 +2,15 @@
 @import "./brand.css";
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
-@import "tailwindcss/utilities.css";
+@import "tailwindcss/utilities.css" source(none);
 @import "@spartan-ng/brain/hlm-tailwind-preset.css";
+/* Scan the application and its used Helm primitives, not the unused component gallery. */
+@source "./index.html";
+@source "./app/*.{ts,html}";
+@source "./app/pages";
+@source "./app/services";
+@source "./app/shared";
+@source "./app/components/ui/{badge,button,card,dialog,dropdown-menu,field,icon,input,label,scroll-area,separator,spinner,switch,table,utils}/src";
 @custom-variant dark (&:is(.dark *));
 
 :root {
@@ -275,9 +282,27 @@ input[type="checkbox"] {
 }
 
 /* Rounded forms, cards and dialogs use the same geometry as the native app. */
-:root, :root.dark, :root.light { --radius: 1.5rem; }
-[data-slot="card"], [hlmCard] { border-radius: 28px; }
-[data-slot="button"], [hlmBtn], [data-slot="input"], [hlmInput] { border-radius: 999px; }
-[data-slot="dialog-content"] { border-radius: 28px; }
-:root.light { --primary-foreground: #ffffff; }
-body { background: var(--background); }
+:root,
+:root.dark,
+:root.light {
+  --radius: 1.5rem;
+}
+[data-slot="card"],
+[hlmCard] {
+  border-radius: 28px;
+}
+[data-slot="button"],
+[hlmBtn],
+[data-slot="input"],
+[hlmInput] {
+  border-radius: 999px;
+}
+[data-slot="dialog-content"] {
+  border-radius: 28px;
+}
+:root.light {
+  --primary-foreground: #ffffff;
+}
+body {
+  background: var(--background);
+}

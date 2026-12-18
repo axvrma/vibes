@@ -6,7 +6,8 @@
     "start": "ng serve --host 0.0.0.0",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "check": "npm run build && npm test -- --watch=false && npm audit --audit-level=low"
   },
   "private": true,
   "dependencies": {
@@ -38,22 +39,17 @@
     "@ng-icons/lucide": "^29.10.0",
     "@ng-icons/remixicon": "^29.10.0",
     "@ng-icons/tabler-icons": "^29.10.0",
-    "@spartan-ng/cli": "^1.1.2",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/culori": "^4.0.1",
-    "@types/jasmine": "~5.1.0",
     "autoprefixer": "^10.5.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "jasmine-core": "~5.2.0",
-    "karma": "~6.4.0",
-    "karma-chrome-launcher": "~3.2.0",
-    "karma-coverage": "~2.2.0",
-    "karma-jasmine": "~5.1.0",
-    "karma-jasmine-html-reporter": "~2.1.0",
     "postcss": "^8.5.25",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "5.1.0",
+    "@vitest/browser-playwright": "5.1.0",
+    "playwright": "1.64.1"
   }
 }

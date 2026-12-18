@@ -1,0 +1,98 @@
+@let user = userProfile();
+<a
+  class="brand"
+  routerLink="/dashboard"
+  aria-label="Vibes overview"
+  (click)="closeNavigation.emit()"
+>
+  <img src="brand.svg" alt="" width="38" height="38" />
+  <span
+    ><strong>vibes<span class="brand-dot">.</span></strong
+    ><small>PRIVATE MEDIA WORKSPACE</small></span
+  >
+</a>
+<button
+  hlmBtn
+  variant="ghost"
+  size="icon"
+  class="sidebar-close"
+  aria-label="Close navigation"
+  (click)="closeNavigation.emit()"
+>
+  <ng-icon hlm name="lucideX" size="sm" />
+</button>
+<div class="workspace-label">
+  <span class="workspace-symbol">V</span
+  ><span>Personal workspace<small>Your private video universe</small></span>
+</div>
+<nav aria-label="Main navigation">
+  <p class="nav-caption">WORKSPACE</p>
+  @for (link of collectionLinks(); track link.path) {
+    <a
+      [routerLink]="link.path"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+      [routerLinkActiveOptions]="{ exact: link.exact }"
+      (click)="closeNavigation.emit()"
+    >
+      <ng-icon hlm [name]="link.icon" size="sm" />{{ link.label }}
+    </a>
+  }
+  @if (user.role === "admin") {
+    <p class="nav-caption administration-label">ADMINISTRATION</p>
+    <a
+      routerLink="/dashboard/users"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+      (click)="closeNavigation.emit()"
+      ><ng-icon hlm name="lucideUsers" size="sm" />Users</a
+    >
+    <a
+      routerLink="/dashboard/analytics"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+      (click)="closeNavigation.emit()"
+      ><ng-icon hlm name="lucideChartColumn" size="sm" />Analytics</a
+    >
+  }
+  <a
+    routerLink="/dashboard/settings"
+    routerLinkActive="active"
+    ariaCurrentWhenActive="page"
+    (click)="closeNavigation.emit()"
+    ><ng-icon hlm name="lucideSettings2" size="sm" />Settings</a
+  >
+</nav>
+<div class="sidebar-bottom">
+  <div class="private-note">
+    <span class="privacy-dot"></span>
+    <div>
+      Your space. Your stories.<small>Private by design, always.</small>
+    </div>
+  </div>
+  <button
+    class="account-summary"
+    [hlmDropdownMenuTrigger]="userMenu"
+    aria-label="Account menu"
+  >
+    <span class="avatar">{{ user.email.charAt(0).toUpperCase() }}</span>
+    <span class="account-copy"
+      ><strong>{{ user.email }}</strong
+      ><small>{{
+        user.role === "admin" ? "Administrator" : "Member"
+      }}</small></span
+    >
+    <ng-icon hlm name="lucideChevronDown" size="sm" />
+  </button>
+</div>
+<ng-template #userMenu
+  ><hlm-dropdown-menu>
+    <button hlmDropdownMenuItem (click)="logout()">
+      <ng-icon hlm name="lucideLogOut" size="sm" />Sign out
+    </button>
+    <button hlmDropdownMenuItem (click)="logoutAll()">
+      <ng-icon hlm name="lucideMonitorSmartphone" size="sm" />Sign out all
+      devices
+    </button>
+  </hlm-dropdown-menu></ng-template
+>

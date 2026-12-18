@@ -1,0 +1,187 @@
+:host {
+  display: flex;
+  flex-direction: column;
+}
+.brand {
+  height: 89px;
+  padding: 0 25px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+}
+.brand strong {
+  font-size: 29px;
+  font-weight: 750;
+  letter-spacing: -1.7px;
+  line-height: 1.15;
+}
+.brand-dot {
+  color: var(--primary);
+}
+.brand small {
+  display: block;
+  font-size: 7px;
+  letter-spacing: 1.35px;
+  color: var(--muted-foreground);
+  margin-top: 4px;
+}
+.workspace-label {
+  margin: 7px 18px 25px;
+  padding: 12px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 550;
+}
+.workspace-symbol {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 7px;
+  background: var(--muted);
+  color: var(--primary);
+  font-weight: 700;
+}
+.workspace-label small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  margin-top: 3px;
+  font-weight: 400;
+}
+nav {
+  padding: 0 14px;
+  flex: 1;
+  overflow-y: auto;
+}
+.nav-caption {
+  font-size: 9px;
+  letter-spacing: 1.3px;
+  font-weight: 650;
+  color: var(--muted-foreground);
+  padding: 0 14px 10px;
+}
+.administration-label {
+  margin-top: 28px;
+}
+nav a {
+  height: 43px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  margin-bottom: 4px;
+  border-radius: 7px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  transition:
+    background 150ms,
+    color 150ms;
+}
+nav a:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+nav a.active {
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+  color: var(--primary);
+}
+nav a.active::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sidebar-bottom {
+  padding: 18px 14px 14px;
+}
+.private-note {
+  display: flex;
+  gap: 8px;
+  padding: 16px 11px 24px;
+  font-size: 11px;
+}
+.privacy-dot {
+  background: var(--vibes-success);
+  width: 5px;
+  height: 5px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+.private-note small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  margin-top: 5px;
+}
+.account-summary {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 15px 9px 3px;
+  border-top: 1px solid var(--border);
+}
+.avatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--vibes-secondary);
+}
+.account-copy {
+  flex: 1;
+  min-width: 0;
+}
+.account-copy strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  font-weight: 550;
+}
+.account-copy small {
+  font-size: 9px;
+  color: var(--muted-foreground);
+}
+.account-summary > ng-icon {
+  color: var(--muted-foreground);
+}
+.sidebar-close {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .sidebar-close {
+    display: inline-flex;
+    position: absolute;
+    top: 24px;
+    right: 10px;
+  }
+}
+
+/* Shared rose surfaces and capsule navigation, matching the Flutter shell. */
+.workspace-label {
+  border-radius: 20px;
+}
+nav a {
+  border-radius: 30px;
+  min-height: 44px;
+}
+nav a.active {
+  background: #211c23;
+  color: #fff5fa;
+}

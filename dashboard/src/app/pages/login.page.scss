@@ -232,3 +232,13 @@ h1 > span {
     font-size: 22px;
   }
 }
+
+.auth-notices {
+  display: block;
+  max-width: 1000px;
+  margin: auto;
+  padding: 16px 20px 0;
+}
+.auth-notices:empty {
+  display: none;
+}

@@ -1,0 +1,23 @@
+@if (!pwa.online()) {
+  <div class="app-notice" role="status">
+    <ng-icon hlm name="lucideWifiOff" size="sm" /><span
+      >You’re offline. Your workspace is available; sign-in, media and changes
+      need a connection.</span
+    >
+  </div>
+}
+@if (pwa.updateReady() || pwa.recoveryNeeded()) {
+  <div class="app-notice" role="status">
+    <ng-icon hlm name="lucideRefreshCw" size="sm" /><span>{{
+      pwa.recoveryNeeded()
+        ? "This version needs to reload. Save any changes before continuing."
+        : "A new version of Vibes is ready. Reload when you’ve finished your changes."
+    }}</span
+    ><button hlmBtn variant="outline" size="sm" (click)="pwa.reload()">
+      Reload app
+    </button>
+  </div>
+}
+@if (pwa.installError()) {
+  <div class="app-notice" role="alert">{{ pwa.installError() }}</div>
+}

@@ -1,3 +1,4 @@
+import { OverviewDetailsComponent } from './overview-details.component';
 import {
   Component,
   OnInit,
@@ -31,7 +32,13 @@ import { PwaService } from '../services/pwa.service';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink, HlmButtonImports, HlmIconImports],
+  imports: [
+    OverviewDetailsComponent,
+    CommonModule,
+    RouterLink,
+    HlmButtonImports,
+    HlmIconImports,
+  ],
   providers: [
     provideIcons({
       lucideArrowUpRight,

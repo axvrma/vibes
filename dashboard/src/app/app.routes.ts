@@ -9,58 +9,67 @@ export const routes: Routes = [
   },
   {
     path: 'dashboard',
-    title: 'Overview · Vibes',
     loadComponent: () =>
-      import('./pages/overview.page').then((m) => m.OverviewPage),
+      import('./workspace.component').then((m) => m.WorkspaceComponent),
     canActivate: [authGuard],
-  },
-  {
-    path: 'dashboard/videos',
-    title: 'Videos · Vibes',
-    loadComponent: () =>
-      import('./pages/dashboard.page').then((m) => m.DashboardPage),
-    canActivate: [authGuard],
-  },
-  { path: 'dashboard/saved', title: 'Saved · Vibes', data: { collection: 'saved' }, loadComponent: () => import('./pages/dashboard.page').then(m => m.DashboardPage), canActivate: [authGuard] },
-  {
-    path: 'dashboard/libraries',
-    title: 'Media Libraries · Vibes',
-    loadComponent: () =>
-      import('./pages/libraries.page').then((m) => m.LibrariesPage),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'dashboard/settings',
-    title: 'Settings · Vibes',
-    loadComponent: () =>
-      import('./pages/settings.page').then((m) => m.SettingsPage),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'dashboard/categories',
-    title: 'Categories · Vibes',
-    loadComponent: () =>
-      import('./pages/categories.page').then((m) => m.CategoriesPage),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'dashboard/tags',
-    title: 'Tags · Vibes',
-    loadComponent: () => import('./pages/tags.page').then((m) => m.TagsPage),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'dashboard/users',
-    title: 'Users · Vibes',
-    loadComponent: () => import('./pages/users.page').then((m) => m.UsersPage),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'dashboard/analytics',
-    title: 'Analytics · Vibes',
-    loadComponent: () =>
-      import('./pages/analytics.page').then((m) => m.AnalyticsPage),
-    canActivate: [authGuard],
+    canActivateChild: [authGuard],
+    children: [
+      {
+        path: '',
+        title: 'Overview · Vibes',
+        loadComponent: () =>
+          import('./pages/overview.page').then((m) => m.OverviewPage),
+      },
+      {
+        path: 'videos',
+        title: 'Videos · Vibes',
+        loadComponent: () =>
+          import('./pages/dashboard.page').then((m) => m.DashboardPage),
+      },
+      {
+        path: 'saved',
+        title: 'Saved · Vibes',
+        data: { collection: 'saved' },
+        loadComponent: () =>
+          import('./pages/dashboard.page').then((m) => m.DashboardPage),
+      },
+      {
+        path: 'libraries',
+        title: 'Media Libraries · Vibes',
+        loadComponent: () =>
+          import('./pages/libraries.page').then((m) => m.LibrariesPage),
+      },
+      {
+        path: 'settings',
+        title: 'Settings · Vibes',
+        loadComponent: () =>
+          import('./pages/settings.page').then((m) => m.SettingsPage),
+      },
+      {
+        path: 'categories',
+        title: 'Categories · Vibes',
+        loadComponent: () =>
+          import('./pages/categories.page').then((m) => m.CategoriesPage),
+      },
+      {
+        path: 'tags',
+        title: 'Tags · Vibes',
+        loadComponent: () =>
+          import('./pages/tags.page').then((m) => m.TagsPage),
+      },
+      {
+        path: 'users',
+        title: 'Users · Vibes',
+        loadComponent: () =>
+          import('./pages/users.page').then((m) => m.UsersPage),
+      },
+      {
+        path: 'analytics',
+        title: 'Analytics · Vibes',
+        loadComponent: () =>
+          import('./pages/analytics.page').then((m) => m.AnalyticsPage),
+      },
+    ],
   },
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   { path: '**', redirectTo: 'dashboard' },

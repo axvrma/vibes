@@ -1,0 +1,3 @@
+@import "./styles.css";
+/* Unit tests also exercise the unshipped component gallery. */
+@source "./app/components";

@@ -67,22 +67,33 @@ Final npm audit results observed during this review:
 | Component | All dependencies | Production dependencies |
 | --- | --- | --- |
 | Server | 0 findings | 0 findings |
-| Dashboard | 21: 5 low, 14 moderate, 2 high; 0 critical | 0 findings |
+| Dashboard | 0 findings (after follow-up) | 0 findings |
 | Website | 0 findings | 0 findings |
 
-Remaining dashboard findings are development tooling: the two high findings are
-Spartan CLI and its Zod 3 dependency. Other chains include Karma/glob/rimraf,
-Nx/minimatch, ts-morph, HTML selector parsing and pinned semver. Some have no
-compatible upstream fix. They were not suppressed or forcibly replaced across
-major versions. A clean production audit does not establish that build tooling
-is vulnerability-free.
+The dashboard follow-up removed the unused Spartan code generator and its
+vulnerable Nx/Zod/HTML-parser dependency tree. Its checked-in Helm components and
+runtime Brain dependency remain. Karma/Jasmine and their vulnerable glob/rimraf
+chain were replaced by Angular's Vitest browser runner with Playwright Chromium;
+all 70 existing tests were migrated. Three additional routing tests cover Videos
+and Saved navigation, rejected private deep links, and session expiry while the
+lazy workspace is already active. A compatible semver patch cleared the last
+transitive alert. No audit suppressions, forced incompatible overrides or reduced
+audit scope were used.
+
+The protected workspace is now a lazy parent route, preserving existing URLs and
+checking authorization on child navigation. Sidebar, shared notices and overview
+panels are separate components with their own styles. Production Tailwind scans
+only application sources and used Helm primitives; test styles retain the full
+component gallery. This removes unused CSS without deleting gallery components.
+The original size budgets are unchanged. `npm run check` now runs the dashboard
+production build, browser tests and full dependency audit.
 
 ## Validation
 
 | Check | Result |
 | --- | --- |
 | Backend TypeScript build / tests, Node 22.24 | Passed; 38 tests |
-| Dashboard production build / ChromeHeadless tests, Node 24.24 | Passed; 70 tests |
+| Dashboard production build / Vitest Chromium tests, Node 24.24 | Passed; 73 tests, including 3 new lazy-route/session regressions |
 | Flutter analyzer / tests | No analyzer issues; 23 tests passed |
 | Flutter web production build (`/app/`, `/api`) | Passed |
 | Website typecheck / lint / unit tests / build / prerender, Node 24.24 | Passed; 10 tests |
@@ -92,9 +103,26 @@ is vulnerability-free.
 | Gitleaks history and source snapshot | Passed with the precise icon false-positive exception |
 | Signing/environment Git ignore rules | Sensitive sample paths ignored; examples remain unignored |
 
-Dashboard build warnings remain: initial bundle about 736 kB versus a 500 kB
-warning budget; overview styles about 9.92 kB and shell styles about 7.41 kB versus
-6 kB warning budgets. Error budgets pass.
+Dashboard size warnings were resolved in the follow-up:
+
+| Production output | Before | After |
+| --- | --- | --- |
+| Initial bundle | 736.24 kB | 462.77 kB |
+| Global stylesheet | 166.70 kB | 77.79 kB |
+| Initial estimated transfer size | 165.04 kB | 116.43 kB |
+
+Both root and `/dashboard/` production builds pass with no warnings under the
+original 500 kB initial / 6 kB component-style warning limits. The split components
+all pass their individual style budgets. The old 7.41 kB shell and 9.92 kB overview
+are now divided by their UI responsibilities; styles were not moved into global
+CSS to bypass the component budget.
+
+The follow-up was made from clean commit `32862e1`. A clean `npm ci` was followed
+by the complete dashboard checks. Actual Chrome desktop (1440 px) and mobile
+(375 px) checks against the production output exercised overview rendering,
+Videos/Saved navigation, the mobile drawer, sign-in and offline notices, and
+observed no horizontal page overflow or uncaught browser errors. These UI checks
+used a disposable mock API, not a production account or database.
 
 Docker was unavailable because its daemon was not running, so container rebuilds
 and integration were not repeated. Native Android/Apple/Windows/Linux builds,

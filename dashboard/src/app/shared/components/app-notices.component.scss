@@ -1,0 +1,32 @@
+:host {
+  display: block;
+}
+.app-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--vibes-warning) 35%, var(--border));
+  background: color-mix(in srgb, var(--vibes-warning) 5%, var(--card));
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+.app-notice span {
+  flex: 1;
+}
+.app-notice ng-icon {
+  flex-shrink: 0;
+  color: var(--vibes-warning);
+}
+@media (max-width: 599px) {
+  .app-notice {
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+  .app-notice span {
+    flex-basis: calc(100% - 32px);
+  }
+}
+
+/* Shared rose surfaces and capsule navigation, matching the Flutter shell. */
