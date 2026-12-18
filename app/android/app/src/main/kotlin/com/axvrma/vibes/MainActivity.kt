@@ -1,5 +1,9 @@
 package com.axvrma.vibes
 
+import android.os.Build
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -17,6 +21,12 @@ class MainActivity : AudioServiceActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "vibes/display").setMethodCallHandler { call, result ->
+            if (call.method == "hideStatusBar") {
+                hideStatusBar()
+                result.success(null)
+            } else { result.notImplemented() }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "vibes/local-library").setMethodCallHandler { call, result ->
             when (call.method) {
                 "pickFolder" -> {
@@ -71,6 +81,23 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+    // Use the native insets controller so this works with edge-to-edge on API 35/36.
+    @Suppress("DEPRECATION")
+    private fun hideStatusBar() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.apply {
+                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsets.Type.statusBars())
+            }
+        } else {
+            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) window.decorView.post { hideStatusBar() }
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)

@@ -20,7 +20,7 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
   @override
   void initState() {
     super.initState();
-    _urlController.text = _settings.serverUrl;
+    _urlController.text = _settings.configuredServerUrl;
     if (kIsWeb) {
       _showNetworkInput = true;
     }

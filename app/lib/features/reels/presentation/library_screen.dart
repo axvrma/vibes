@@ -203,22 +203,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
       Navigator.pop(context);
       return;
     }
-    if (index == 3) {
+    if (index == 2) {
       final destination = await Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const SettingsScreen()),
       );
       if (!mounted) return;
       await _saved.initialize();
-      if (destination is int && destination != 3) {
+      if (destination == 0) {
         _navigate(destination);
       } else {
         _load();
       }
       return;
     }
-    setState(() => _collection = index == 2 ? 'saved' : 'all');
-    _load();
+    // The active Library destination keeps the current collection filter.
   }
 
   @override
@@ -226,7 +225,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final theme = Theme.of(context);
     final saved = _collection == 'saved';
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        forceMaterialTransparency: true,
         title: const Text(
           'vibes.',
           style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -1),
@@ -248,99 +252,116 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
       ),
       bottomNavigationBar: VibesPillNavigation(
-        selectedIndex: saved ? 2 : 1,
+        selectedIndex: 1,
         onSelected: _navigate,
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              theme.colorScheme.primary.withValues(alpha: .08),
-              theme.scaffoldBackgroundColor,
-              theme.colorScheme.secondary.withValues(alpha: .05),
-            ],
+      body: Builder(
+        builder: (contentContext) => Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primary.withValues(alpha: .08),
+                theme.scaffoldBackgroundColor,
+                theme.colorScheme.secondary.withValues(alpha: .05),
+              ],
+            ),
           ),
-        ),
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1300),
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(child: _header(theme, saved)),
-                  if (_error.isNotEmpty)
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1300),
+                child: CustomScrollView(
+                  slivers: [
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _error,
-                                style: TextStyle(
-                                  color: theme.colorScheme.error,
+                      child: SizedBox(
+                        height:
+                            kToolbarHeight +
+                            MediaQuery.viewPaddingOf(context).top,
+                      ),
+                    ),
+                    SliverToBoxAdapter(child: _header(theme, saved)),
+                    if (_error.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _error,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                  ),
                                 ),
                               ),
-                            ),
-                            TextButton(
-                              onPressed: () => _load(),
-                              child: const Text('Retry'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (_loading)
-                    const SliverToBoxAdapter(
-                      child: LinearProgressIndicator(minHeight: 2),
-                    ),
-                  if (!_loading && _videos.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _empty(theme, saved),
-                    )
-                  else if (!_grid)
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      sliver: SliverList.builder(
-                        itemCount: _videos.length,
-                        itemBuilder: (_, i) => _tile(_videos[i]),
-                      ),
-                    )
-                  else
-                    SliverLayoutBuilder(
-                      builder: (context, constraints) => SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                        sliver: SliverGrid.builder(
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount:
-                                    (constraints.crossAxisExtent / 210)
-                                        .floor()
-                                        .clamp(2, 6),
-                                childAspectRatio: .66,
-                                crossAxisSpacing: 14,
-                                mainAxisSpacing: 14,
+                              TextButton(
+                                onPressed: () => _load(),
+                                child: const Text('Retry'),
                               ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (_loading)
+                      const SliverToBoxAdapter(
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
+                    if (!_loading && _videos.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _empty(theme, saved),
+                      )
+                    else if (!_grid)
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        sliver: SliverList.builder(
                           itemCount: _videos.length,
-                          itemBuilder: (_, i) => _card(_videos[i]),
+                          itemBuilder: (_, i) => _tile(_videos[i]),
+                        ),
+                      )
+                    else
+                      SliverLayoutBuilder(
+                        builder: (context, constraints) => SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                          sliver: SliverGrid.builder(
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount:
+                                      (constraints.crossAxisExtent / 210)
+                                          .floor()
+                                          .clamp(2, 6),
+                                  childAspectRatio: .66,
+                                  crossAxisSpacing: 14,
+                                  mainAxisSpacing: 14,
+                                ),
+                            itemCount: _videos.length,
+                            itemBuilder: (_, i) => _card(_videos[i]),
+                          ),
                         ),
                       ),
-                    ),
-                  if (_more)
+                    if (_more)
+                      SliverToBoxAdapter(
+                        child: Center(
+                          child: TextButton(
+                            onPressed: _loading
+                                ? null
+                                : () => _load(more: true),
+                            child: const Text('Discover more'),
+                          ),
+                        ),
+                      ),
                     SliverToBoxAdapter(
-                      child: Center(
-                        child: TextButton(
-                          onPressed: _loading ? null : () => _load(more: true),
-                          child: const Text('Discover more'),
-                        ),
+                      child: SizedBox(
+                        height:
+                            MediaQuery.paddingOf(contentContext).bottom + 16,
                       ),
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

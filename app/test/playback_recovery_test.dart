@@ -7,6 +7,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:vibes/core/config/settings_repository.dart';
 import 'package:vibes/features/reels/data/local_video_repository.dart';
 import 'package:vibes/features/reels/domain/video_item.dart';
+import 'package:vibes/features/reels/domain/category_item.dart';
+import 'package:vibes/core/widgets/pill_navigation.dart';
 import 'package:vibes/features/reels/presentation/player/adaptive_video_player.dart';
 import 'package:vibes/features/reels/presentation/video_feed_screen.dart';
 
@@ -16,6 +18,12 @@ class OneVideo extends LocalVideoRepository {
     VideoItem(
       id: 'v',
       title: 'Test video',
+      category: CategoryItem(
+        id: 'feel-good',
+        name: 'Feel Good',
+        slug: 'feel-good',
+        color: '#a92f59',
+      ),
       streamUrl: Uri.parse('file:///test.mp4'),
       thumbnailUrl: Uri(),
       tags: [],
@@ -154,4 +162,55 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+    'watch uses one category dropdown, no drawer, and matching outer insets',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              viewPadding: const EdgeInsets.only(top: 44, bottom: 34),
+              padding: const EdgeInsets.only(top: 44, bottom: 34),
+            ),
+            child: child!,
+          ),
+          home: VideoFeedScreen(
+            repository: OneVideo(),
+            controllerFactory: () => FailedPlayer(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump();
+      expect(find.byType(Drawer), findsNothing);
+      expect(find.byTooltip('Open menu'), findsNothing);
+      expect(find.byType(VibesCollectionTabs), findsNothing);
+      expect(tester.getTopLeft(find.byType(ClipRRect).first).dy, 34);
+      expect(
+        tester.getTopLeft(find.byTooltip('Filter videos by category')).dy,
+        inInclusiveRange(56, 64),
+      );
+      await tester.tap(find.byTooltip('Filter videos by category'));
+      await tester.pumpAndSettle();
+      expect(find.text('Feel Good'), findsOneWidget);
+      await tester.tap(
+        find.widgetWithText(CheckedPopupMenuItem<String>, 'Feel Good'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Feel Good'), findsOneWidget);
+      await tester.tap(find.byTooltip('Continuous play'));
+      await tester.pump();
+      expect(find.text('Autoplay on'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pump();
+      expect(find.text('Autoplay on'), findsNothing);
+      await tester.tap(find.byTooltip('Turn off continuous play'));
+      await tester.pump();
+      expect(find.text('Autoplay off'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

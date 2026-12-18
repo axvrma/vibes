@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'core/config/settings_repository.dart';
 import 'core/config/brand_tokens.dart';
+import 'core/widgets/status_bar_scope.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/welcome_screen.dart';
@@ -69,7 +70,7 @@ class VibesApp extends StatelessWidget {
                   ? Brightness.light
                   : Brightness.dark,
             ),
-            child: child!,
+            child: StatusBarScope(child: child!),
           ),
           home: const InitialRouteWidget(),
         );
@@ -177,6 +178,7 @@ class _InitialRouteWidgetState extends State<InitialRouteWidget> {
     if (_settings.isLocalMode) {
       return const VideoFeedScreen();
     }
+    if (_settings.serverUrl.isEmpty) return const ModeSelectionScreen();
 
     return FutureBuilder<bool>(
       future: _authRepo.isLoggedIn(),

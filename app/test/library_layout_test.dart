@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:vibes/core/config/settings_repository.dart';
+import 'package:vibes/core/widgets/pill_navigation.dart';
 import 'package:vibes/features/reels/presentation/library_screen.dart';
 
 void main() {
@@ -38,6 +39,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Saved for a moment.'), findsOneWidget);
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(scaffold.extendBody, isTrue);
+    expect(scaffold.extendBodyBehindAppBar, isTrue);
+    expect(
+      tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+      Colors.transparent,
+    );
+    expect(
+      tester
+          .widget<VibesPillNavigation>(find.byType(VibesPillNavigation))
+          .selectedIndex,
+      1,
+    );
     expect(tester.takeException(), isNull);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -350));
     await tester.pumpAndSettle();

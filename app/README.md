@@ -38,7 +38,7 @@ flutter run -d macos    # macOS
 flutter run -d windows  # Windows
 flutter run -d linux    # Linux
 ```
-*(When running natively on Mobile/Desktop, ensure your backend server is accessible and update `API_URL` if needed, defaults to `http://localhost:3000/api`)*
+On a fresh install, Network mode starts with an empty server field. Enter your reachable HTTP(S) API address ending in `/api`; explicitly saved addresses are remembered. `API_URL` remains available for managed builds and web hosting, but does not prefill onboarding.
 
 ## Android release signing
 

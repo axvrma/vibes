@@ -6,7 +6,7 @@ Rework the Flutter app and Angular dashboard into one cohesive private video exp
 
 Use soft rose backgrounds, quiet gradients, generous rounded cards, Inter typography, and translucent controls over video. Make video imagery the focus. Introduce a dark capsule navigation bar with a light selected segment. Use the same shapes, colors, spacing, and selection treatment across the app and dashboard. Support light and dark themes, safe areas, keyboard focus, readable labels, and reduced motion.
 
-The app destinations are Watch, Explore, Saved, and Settings. Use pill collection filters for All videos, Saved, Favorites, and Continue watching. Give onboarding, discovery, playback, empty states, forms, and settings consistent styling. Adapt layouts to mobile and desktop.
+The app destinations are Watch, Library (the former Explore grid icon), and Settings. Saved remains a collection filter inside Library. Use pill collection filters for All videos, Saved, Favorites, and Continue watching. Give onboarding, discovery, playback, empty states, forms, and settings consistent styling. Adapt layouts to mobile and desktop.
 
 ## Saved videos
 
@@ -43,3 +43,14 @@ Deploy the backend with migration `006_saved_videos` before clients that send `s
 - Dashboard: production build and all 70 Chrome Headless tests pass, including graceful thumbnail failure and bookmark patching. Bundle and component stylesheet warning budgets still need performance work; builds remain within error budgets.
 - Live browser review: authenticated dashboard save → Saved → playback succeeds. Flutter at 390 × 844 successfully signs in, plays, saves, browses Saved with thumbnails, and opens a saved video back into playback, using an isolated SQLite/media fixture. The fixture uses the repository’s existing demo media.
 - Remaining release validation: physical Android/iOS playback and long-running, slow-network sessions. No production deployment or production data migration was performed.
+
+
+## Follow-up layout refinements
+
+The watch frame now uses the same outer top inset as the bottom of the navigation capsule. The hamburger and drawer are removed; sign-out remains available in Settings. Feed categories use one dropdown next to the wordmark. Autoplay changes show a short fullscreen on/off acknowledgement, including a reduced-motion treatment.
+
+Library extends behind its transparent header and floating navigation, with scroll clearance so the final items remain reachable. Android hides the status bar using the native window-insets controller, including after returning from a keyboard or picker; iOS hides it through its launch setting and Flutter overlay configuration. Navigation keeps the platform gesture area accessible.
+
+Fresh installations start Network mode with an empty server input, even when a managed build defines `API_URL`. Only an explicitly stored address is shown on later visits. The native default is empty; existing user-saved server addresses are retained.
+
+Android arm64 debug APK and Flutter web builds pass. Native status-bar appearance still needs a physical-device check. iOS could not be built on this machine because the full Xcode toolchain is unavailable. Build verification exposed low local disk space; only regenerable Android intermediate directories were cleared, retaining APK outputs and source files.

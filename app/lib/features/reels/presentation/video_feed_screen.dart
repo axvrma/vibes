@@ -16,8 +16,8 @@ import 'settings_screen.dart';
 import 'note_editor.dart';
 import 'library_screen.dart';
 import '../../../core/widgets/pill_navigation.dart';
+import '../../../core/widgets/autoplay_feedback.dart';
 import '../data/saved_videos_repository.dart';
-import '../../auth/presentation/mode_selection_screen.dart';
 import '../../auth/data/auth_repository.dart';
 import 'player/adaptive_video_player.dart';
 import 'media_session.dart';
@@ -35,7 +35,6 @@ class VideoFeedScreen extends StatefulWidget {
 
 class _VideoFeedScreenState extends State<VideoFeedScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   VideoRepository _repository = ServerVideoRepository();
   final _saved = SavedVideosRepository();
   List<VideoItem> _allVideos = [];
@@ -48,6 +47,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
   final PageController _pageController = PageController();
   int _currentIndex = 0;
   bool _autoPlayBackground = false;
+  bool _showAutoplayFeedback = false;
+  int _autoplayFeedbackRevision = 0;
   String _statePrefix = 'video_';
   final Set<int> _ready = {};
   final Map<String, int> _recoveryAttempts = {};
@@ -794,8 +795,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
 
   void _navigate(int index) {
     if (index == 1) _openLibrary();
-    if (index == 2) _openLibrary(saved: true);
-    if (index == 3) _openSettings();
+    if (index == 2) _openSettings();
   }
 
   Future<void> _openSettings() async {
@@ -811,7 +811,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
           : ServerVideoRepository();
       _overlayOpen = false;
       await _loadVideos();
-      if (mounted && destination is int && destination != 3) {
+      if (mounted && destination is int && destination != 2) {
         _navigate(destination);
       }
     }
@@ -867,147 +867,63 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      key: _scaffoldKey,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      drawer: Drawer(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            DrawerHeader(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFFFF3D81), Color(0xFF8957FF)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  const Text(
-                    'vibes',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -1,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Your Private Video Universe',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 16,
-                    ),
-                  ),
-                ],
-              ),
+    final revision = _autoplayFeedbackRevision;
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          bottomNavigationBar: VibesPillNavigation(
+            selectedIndex: 0,
+            onSelected: _navigate,
+          ),
+          body: Padding(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              VibesPillNavigation.edgeInsetOf(context),
+              12,
+              0,
             ),
-            ListTile(
-              leading: const Icon(Icons.video_library_outlined),
-              title: const Text('Library'),
-              onTap: () {
-                Navigator.pop(context);
-                _openLibrary();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.bookmark_border_rounded),
-              title: const Text('Saved'),
-              onTap: () {
-                Navigator.pop(context);
-                _openLibrary(saved: true);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.favorite_outline),
-              title: const Text('Favorites'),
-              onTap: () {
-                Navigator.pop(context);
-                _openLibrary(favorites: true);
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.settings,
-                color: Colors.black54,
-                size: 24.0,
-              ),
-              title: const Text('Settings'),
-              onTap: () {
-                Navigator.pop(context);
-                _overlayOpen = true;
-                _manageControllers();
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                ).then((_) {
-                  if (mounted) {
-                    _repository = SettingsRepository().isLocalMode
-                        ? LocalVideoRepository()
-                        : ServerVideoRepository();
-                    _overlayOpen = false;
-                    _loadVideos();
-                  }
-                });
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.logout,
-                color: Colors.redAccent,
-                size: 24.0,
-              ),
-              title: const Text(
-                'Logout',
-                style: TextStyle(color: Colors.redAccent),
-              ),
-              onTap: () async {
-                Navigator.pop(context);
-                await AuthRepository().logout();
-                if (context.mounted) {
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const ModeSelectionScreen(),
-                    ),
-                    (route) => false,
-                  );
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: VibesPillNavigation(
-        selectedIndex: 0,
-        onSelected: _navigate,
-      ),
-      body: Row(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1100),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(32),
-                    child: ColoredBox(
-                      color: Colors.black,
-                      child: Stack(children: [_buildBody(), _buildTopBar()]),
-                    ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1100),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(32),
+                  child: ColoredBox(
+                    color: Colors.black,
+                    child: Stack(children: [_buildBody(), _buildTopBar()]),
                   ),
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+        if (_showAutoplayFeedback)
+          Positioned.fill(
+            child: AutoplayFeedback(
+              key: ValueKey(revision),
+              enabled: _autoPlayBackground,
+              onFinished: () {
+                if (mounted && revision == _autoplayFeedbackRevision) {
+                  setState(() => _showAutoplayFeedback = false);
+                }
+              },
+            ),
+          ),
+      ],
     );
+  }
+
+  void _toggleAutoplay() {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _autoPlayBackground = !_autoPlayBackground;
+      _showAutoplayFeedback = true;
+      _autoplayFeedbackRevision++;
+    });
+    for (final controller in _controllers.values) {
+      controller.setLooping(!_autoPlayBackground);
+    }
+    _manageControllers();
   }
 
   Widget _buildBody() {
@@ -1145,76 +1061,100 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
     left: 0,
     right: 0,
     child: SafeArea(
+      top: false,
+      bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          (MediaQuery.viewPaddingOf(context).top -
+                  VibesPillNavigation.edgeInsetOf(context) +
+                  12)
+              .clamp(12.0, double.infinity),
+          16,
+          0,
+        ),
+        child: Row(
           children: [
-            Row(
-              children: [
-                _glassAction(
-                  Icons.menu_rounded,
-                  'Open menu',
-                  () => _scaffoldKey.currentState?.openDrawer(),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'vibes.',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 27,
-                      letterSpacing: -1.3,
-                      fontWeight: FontWeight.w800,
+            const Text(
+              'vibes.',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 27,
+                letterSpacing: -1.3,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: PopupMenuButton<String>(
+                  tooltip: 'Filter videos by category',
+                  initialValue: _selectedCategory,
+                  onSelected: (category) {
+                    if (_selectedCategory != category) {
+                      setState(() {
+                        _selectedCategory = category;
+                        _applyCategoryFilter();
+                      });
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    for (final category in _categories)
+                      CheckedPopupMenuItem(
+                        value: category,
+                        checked: category == _selectedCategory,
+                        child: Text(category),
+                      ),
+                  ],
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .16),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _selectedCategory,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                _glassAction(
-                  _autoPlayBackground
-                      ? Icons.play_circle_fill
-                      : Icons.play_circle_outline,
-                  _autoPlayBackground
-                      ? 'Turn off continuous play'
-                      : 'Continuous play',
-                  () {
-                    setState(() {
-                      _autoPlayBackground = !_autoPlayBackground;
-                      for (final c in _controllers.values) {
-                        c.setLooping(!_autoPlayBackground);
-                      }
-                    });
-                    _manageControllers();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _glassAction(
-                  Icons.refresh_rounded,
-                  'Refresh feed',
-                  _loadVideos,
-                ),
-              ],
-            ),
-            if (!SettingsRepository().isLocalMode && _categories.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Theme(
-                  data: ThemeData.dark(useMaterial3: true),
-                  child: VibesCollectionTabs(
-                    tabs: {
-                      for (final category in _categories) category: category,
-                    },
-                    selected: _selectedCategory,
-                    onSelected: (category) {
-                      if (category != _selectedCategory) {
-                        setState(() {
-                          _selectedCategory = category;
-                          _applyCategoryFilter();
-                        });
-                      }
-                    },
-                  ),
-                ),
               ),
+            ),
+            const SizedBox(width: 8),
+            _glassAction(
+              _autoPlayBackground
+                  ? Icons.play_circle_fill
+                  : Icons.play_circle_outline,
+              _autoPlayBackground
+                  ? 'Turn off continuous play'
+                  : 'Continuous play',
+              _toggleAutoplay,
+            ),
+            const SizedBox(width: 8),
+            _glassAction(Icons.refresh_rounded, 'Refresh feed', _loadVideos),
           ],
         ),
       ),

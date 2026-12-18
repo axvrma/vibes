@@ -29,6 +29,10 @@ class SettingsRepository {
     await _box.put(keyHasSelectedMode, value);
   }
 
+  // Onboarding must never expose a server injected into a distributed build.
+  String get configuredServerUrl =>
+      _box.get(keyServerUrl, defaultValue: '') as String;
+
   String get serverUrl {
     String url = _box.get(keyServerUrl, defaultValue: AppConfig.apiUrl);
     if (!kIsWeb) {

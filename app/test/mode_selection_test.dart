@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:vibes/core/config/settings_repository.dart';
 import 'package:vibes/features/auth/presentation/mode_selection_screen.dart';
 
 void main() {
@@ -52,6 +53,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(picked, isTrue);
       expect(find.text('On this device'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'network onboarding starts empty and retains only a user-saved server',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ModeSelectionScreen()));
+      await tester.tap(find.text('Connect to my Vibes server'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      await tester.runAsync(
+        () =>
+            SettingsRepository().setServerUrl('https://my-server.example/api'),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ModeSelectionScreen()));
+      await tester.tap(find.text('Connect to my Vibes server'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'https://my-server.example/api',
+      );
     },
   );
 }

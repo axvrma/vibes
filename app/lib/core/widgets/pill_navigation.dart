@@ -9,13 +9,16 @@ class VibesPillNavigation extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
   });
-  static const labels = ['Watch', 'Explore', 'Saved', 'Settings'];
+  static const labels = ['Watch', 'Library', 'Settings'];
   static const icons = [
     Icons.play_circle_outline,
     Icons.grid_view_rounded,
-    Icons.bookmark_border_rounded,
     Icons.tune_rounded,
   ];
+
+  /// Match the top of the watching surface to the space beneath the capsule.
+  static double edgeInsetOf(BuildContext context) =>
+      MediaQuery.viewPaddingOf(context).bottom.clamp(16.0, 48.0);
 
   @override
   Widget build(BuildContext context) => SafeArea(

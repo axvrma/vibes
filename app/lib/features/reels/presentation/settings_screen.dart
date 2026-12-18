@@ -28,7 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _urlController = TextEditingController(text: _settings.serverUrl);
+    _urlController = TextEditingController(text: _settings.configuredServerUrl);
     _isLocalMode = _settings.isLocalMode;
     _isDarkMode = _settings.isDarkMode;
     _localFolderPath = _settings.localFolderPath;
@@ -97,9 +97,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
       child: Scaffold(
         bottomNavigationBar: VibesPillNavigation(
-          selectedIndex: 3,
+          selectedIndex: 2,
           onSelected: (index) {
-            if (index != 3) _saveAndPop(destination: index);
+            if (index != 2) _saveAndPop(destination: index);
           },
         ),
         appBar: AppBar(
@@ -295,6 +295,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
             const SizedBox(height: 32),
+            if (!_settings.isLocalMode)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.logout_rounded),
+                label: const Text('Sign out'),
+                onPressed: () async {
+                  await AuthRepository().logout();
+                  if (context.mounted) {
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(
+                        builder: (_) => const ModeSelectionScreen(),
+                      ),
+                      (route) => false,
+                    );
+                  }
+                },
+              ),
             if (!kIsWeb)
               ElevatedButton.icon(
                 onPressed: () async {
