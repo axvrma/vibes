@@ -10,6 +10,7 @@ import db, { initDb } from './db';
 import authRoutes from './routes/auth';
 import apiRoutes from './routes/api';
 import { errorHandler } from './middleware/error-handler';
+import { createAuthOriginGuard, isOriginAllowed, parseAllowedOrigins } from './middleware/origin-guard';
 import { recoverScans, stopScans } from './services/media-library';
 import { trustedRoots } from './services/media-paths';
 const app=express();
@@ -18,21 +19,14 @@ if(process.env.NODE_ENV==='production' && (!process.env.AUTH_ACCESS_TOKEN_SECRET
 trustedRoots(); // Validate configuration without requiring optional drives at startup.
 app.set('trust proxy',process.env.TRUST_PROXY || 'loopback');
 app.use(helmet({crossOriginResourcePolicy:{policy:'same-site'}}));
-const origins=(process.env.CORS_ORIGIN||'http://localhost:4200,http://localhost:9001,http://127.0.0.1:9001').split(',').map(s=>s.trim());
-if(origins.includes('*')) throw new Error('CORS_ORIGIN must list explicit origins');
-app.use(cors({origin:(origin,cb)=>cb(null,!origin||origins.includes(origin)),credentials:true,exposedHeaders:['Content-Range','Accept-Ranges','Content-Length','ETag','Last-Modified']}));
+const origins=parseAllowedOrigins(process.env.CORS_ORIGIN);
+app.use((req,res,next)=>cors({origin:(origin,cb)=>cb(null,isOriginAllowed(origin,req,origins)),credentials:true,exposedHeaders:['Content-Range','Accept-Ranges','Content-Length','ETag','Last-Modified']})(req,res,next));
 app.use(express.json({limit:'64kb'}));
 // Never log media tickets, access tokens, cookies, or request bodies.
 app.use(morgan((tokens,req,res)=>JSON.stringify({time:new Date().toISOString(),method:req.method,path:(req.url||'').split('?')[0],status:Number(tokens.status(req,res)||0),durationMs:Number(tokens['response-time'](req,res)||0)}),{skip:req=>req.path==='/api/health'}));
 app.use(cookieParser());
 // Cookie refresh endpoints are protected by SameSite=Strict plus an origin/Fetch-Metadata check.
-app.use('/api/auth',(req,res,next)=>{
- if(!['GET','HEAD','OPTIONS'].includes(req.method)) {
-  const origin=req.get('origin');
-  if((origin && !origins.includes(origin)) || req.get('sec-fetch-site')==='cross-site') {res.status(403).json({error:{code:'ORIGIN_REJECTED',message:'Cross-site authentication request rejected'}});return;}
- }
- next();
-});
+app.use('/api/auth',createAuthOriginGuard(origins));
 const dataDir=process.env.DATA_DIR||path.join(__dirname,'../../data');
 for(const folder of ['uploads','thumbnails','.trash']) fs.mkdirSync(path.join(dataDir,folder),{recursive:true});
 initDb();
