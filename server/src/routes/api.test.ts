@@ -72,6 +72,22 @@ describe('real authenticated API',()=>{
 });
 
 describe('management validation',()=>{
+ it('rejects incomplete multipart uploads and removes partial files', async () => {
+  const uploads = path.join(process.env.DATA_DIR!, 'uploads');
+  const filesBefore = fs.readdirSync(uploads).sort();
+  for (const body of [
+   Buffer.alloc(0),
+   Buffer.from('--upload-boundary\r\nContent-Disposition: form-data; name="video"; filename="clip.mp4"\r\nContent-Type: video/mp4\r\n\r\npartial bytes'),
+  ]) {
+   const response = await request(app).post('/api/upload')
+    .set('Authorization', `Bearer ${admin}`)
+    .set('Content-Type', 'multipart/form-data; boundary=upload-boundary')
+    .send(body);
+   expect(response.status).toBe(400);
+   expect(response.body.error.code).toBe('UPLOAD_INCOMPLETE');
+   expect(fs.readdirSync(uploads).sort()).toEqual(filesBefore);
+  }
+ });
  it('rejects unsafe colors and empty metadata',async()=>{
   expect((await request(app).post('/api/tags').set('Authorization',`Bearer ${admin}`).send({name:'Unsafe',color:'url(example)'})).status).toBe(400);
   expect((await request(app).patch('/api/videos/v0').set('Authorization',`Bearer ${admin}`).send({title:'   '})).status).toBe(400);

@@ -1,5 +1,5 @@
 import { Router, RequestHandler } from 'express';
-import { upload } from '../middleware/upload';
+import { uploadVideo } from '../middleware/upload';
 import { videoRepo, tagRepo, stateRepo, categoryRepo, userRepo, _attachDetailsToVideos } from '../db/repository';
 import { inspectVideo, generateThumbnail, cleanupFailedProcessing } from '../services/media-processor';
 import { AppError } from '../middleware/error-handler';
@@ -56,7 +56,7 @@ router.post('/videos/:id/media-ticket', async(req,res,next)=>{
  }catch(err){next(err);}
 });
 
-router.post('/upload', requireAdmin, upload.single('video'), async (req, res, next) => {
+router.post('/upload', requireAdmin, uploadVideo, async (req, res, next) => {
   if (!req.file) {
     return next(new AppError('MISSING_FILE', 'No video file provided'));
   }

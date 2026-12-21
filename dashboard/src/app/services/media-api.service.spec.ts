@@ -10,6 +10,19 @@ describe('Media page resilience', () => {
     api=TestBed.inject(MediaApiService);http=TestBed.inject(HttpTestingController);
   });
   afterEach(()=>http.verify());
+  it('lets the browser send a multipart upload without the service worker', () => {
+    const data = new FormData();
+    data.append('video', new File(['video'], 'clip.mp4', { type: 'video/mp4' }));
+    api.uploadVideo(data).subscribe();
+    const upload = http.expectOne('/api/upload');
+    const { request } = upload;
+    expect(request.method).toBe('POST');
+    expect(request.headers.has('ngsw-bypass')).toBe(true);
+    expect(request.headers.has('Content-Type')).toBe(false);
+    expect(request.reportProgress).toBe(true);
+    expect(request.body).toBe(data);
+    upload.flush({});
+  });
   it('keeps the page usable when one thumbnail cannot be authorized', () => {
     let result:any;
     api.getVideos().subscribe(page=>result=page);

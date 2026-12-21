@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpEvent, HttpRequest } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpHeaders, HttpRequest } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { Observable, forkJoin, of, switchMap, map, catchError } from 'rxjs';
 import { MediaLibrary, ScanJob, LibraryConfig, Overview, VideoPage } from './media.models';
@@ -34,6 +34,7 @@ export class MediaApiService {
 
   uploadVideo(formData: FormData): Observable<HttpEvent<any>> {
     const req = new HttpRequest('POST', `${this.apiUrl}/upload`, formData, {
+      headers: new HttpHeaders({ 'ngsw-bypass': 'true' }),
       reportProgress: true
     });
     return this.http.request(req);

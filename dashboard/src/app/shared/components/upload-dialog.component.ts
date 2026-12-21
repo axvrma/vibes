@@ -6,7 +6,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
-import { HttpEventType } from '@angular/common/http';
+import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputImports } from '@spartan-ng/helm/input';
@@ -22,6 +22,8 @@ import {
   lucidePlus,
   lucideX,
 } from '@ng-icons/lucide';
+
+const MAX_IN_MEMORY_RETRY_BYTES = 16 * 1024 * 1024;
 
 @Component({
   selector: 'app-upload-dialog',
@@ -181,7 +183,32 @@ export class UploadDialogComponent {
     } else this.closeDialog(true);
     this.cdr.markForCheck();
   }
-  uploadSingleFile(file: File): Promise<void> {
+  async uploadSingleFile(file: File): Promise<void> {
+    try {
+      await this.sendFile(file);
+    } catch (error) {
+      let failure = error as HttpErrorResponse;
+      if (failure?.error?.error?.code === 'UPLOAD_INCOMPLETE') {
+        try {
+          // WebKit can drop disk-backed files from multipart requests. Copy small
+          // files into memory and wrap larger files without reading them all at once.
+          const contents =
+            file.size <= MAX_IN_MEMORY_RETRY_BYTES ? await file.arrayBuffer() : file;
+          const retryFile = new File([contents], file.name, { type: file.type });
+          this.uploadProgress = 0;
+          this.cdr.markForCheck();
+          await this.sendFile(retryFile);
+          return;
+        } catch (retryError) {
+          if (retryError instanceof HttpErrorResponse) failure = retryError;
+        }
+      }
+      const message =
+        failure?.error?.error?.message || 'Check your connection and try again.';
+      throw `Could not upload ${file.name}: ${message} Only unsuccessful files remain for retry.`;
+    }
+  }
+  private sendFile(file: File): Promise<void> {
     return new Promise((resolve, reject) => {
       const data = new FormData();
       data.append('video', file);
@@ -202,10 +229,7 @@ export class UploadDialogComponent {
             this.cdr.markForCheck();
           } else if (event.type === HttpEventType.Response) resolve();
         },
-        error: (error) =>
-          reject(
-            `Could not upload ${file.name}: ${error.error?.error?.message || 'Check your connection and try again.'} Only unsuccessful files remain for retry.`,
-          ),
+        error: reject,
       });
     });
   }

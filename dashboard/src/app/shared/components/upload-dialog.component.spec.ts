@@ -1,6 +1,6 @@
 import type { Mock, MockedObject } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { of, Subject, throwError } from 'rxjs';
 import { MediaApiService } from '../../services/media-api.service';
@@ -120,6 +120,29 @@ describe('Video upload dialog', () => {
     expect(page.message).toContain('Unsupported codec');
     expect(page.uploadForm.enabled).toBe(true);
     page.closeDialog();
+    expect(close).toHaveBeenCalledWith(true);
+  });
+  it('resends an incomplete upload once using a fresh copy of the file', async () => {
+    api.uploadVideo
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({
+        status: 400,
+        error: { error: { code: 'UPLOAD_INCOMPLETE' } },
+      })))
+      .mockReturnValueOnce(of(new HttpResponse({ body: {} })));
+    const page = TestBed.createComponent(UploadDialogComponent).componentInstance;
+    const original = video('clip.mp4');
+    page.addFiles([original]);
+    page.uploadForm.controls.title.setValue('Clip title');
+    await page.onUpload();
+
+    expect(api.uploadVideo).toHaveBeenCalledTimes(2);
+    const retry = api.uploadVideo.mock.calls[1][0];
+    const copiedFile = retry.get('video') as File;
+    expect(copiedFile).not.toBe(original);
+    expect(copiedFile.name).toBe(original.name);
+    expect(copiedFile.type).toBe(original.type);
+    expect(await copiedFile.text()).toBe(await original.text());
+    expect(retry.get('title')).toBe('Clip title');
     expect(close).toHaveBeenCalledWith(true);
   });
 });
