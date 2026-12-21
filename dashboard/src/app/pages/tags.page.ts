@@ -1,131 +1,114 @@
-import { FeedbackService } from '../shared/components/confirmation-dialog.component';
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { MediaApiService } from '../services/media-api.service';
-
-import { HlmCardImports } from '@spartan-ng/helm/card';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { provideIcons } from '@ng-icons/core';
+import { lucidePencil, lucidePlus, lucideSearch, lucideTag, lucideTrash2 } from '@ng-icons/lucide';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmDialog, HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmLabelImports } from '@spartan-ng/helm/label';
-import { NgScrollbarModule } from 'ngx-scrollbar';
-import { HlmScrollAreaImports } from '@spartan-ng/helm/scroll-area';
-
-import { provideIcons } from '@ng-icons/core';
-import { lucidePlus, lucideTrash2, lucideX } from '@ng-icons/lucide';
+import { finalize } from 'rxjs';
+import { MediaApiService } from '../services/media-api.service';
+import { MediaTag } from '../services/media.models';
+import { FeedbackService } from '../shared/components/confirmation-dialog.component';
 
 @Component({
   selector: 'app-tags-page',
   standalone: true,
   imports: [
-    CommonModule,
-    FormsModule,
     ReactiveFormsModule,
-    HlmCardImports,
     HlmButtonImports,
+    HlmDialogImports,
     HlmIconImports,
     HlmInputImports,
     HlmLabelImports,
-    HlmScrollAreaImports,
-    NgScrollbarModule
   ],
-  providers: [
-    provideIcons({ lucidePlus, lucideTrash2, lucideX })
-  ],
-  templateUrl: './tags.page.html'
+  providers: [provideIcons({ lucidePencil, lucidePlus, lucideSearch, lucideTag, lucideTrash2 })],
+  templateUrl: './tags.page.html',
+  styleUrl: './collection-management.scss',
 })
 export class TagsPage implements OnInit {
-  private feedback=inject(FeedbackService);
-  private api = inject(MediaApiService);
-  private fb = inject(FormBuilder);
-  private cdr = inject(ChangeDetectorRef);
+  private readonly api = inject(MediaApiService);
+  private readonly feedback = inject(FeedbackService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly editor = viewChild.required<HlmDialog>('editor');
 
-  tags: any[] = [];
-
-  isEditing = false;
-  isCreating = false;
+  readonly tags = signal<MediaTag[]>([]);
+  readonly query = signal('');
+  readonly visibleTags = computed(() => {
+    const query = this.query().trim().toLowerCase();
+    return this.tags().filter(tag => tag.name.toLowerCase().includes(query));
+  });
+  readonly loading = signal(true);
+  readonly loadError = signal(false);
+  readonly saving = signal(false);
+  readonly formError = signal('');
   editingId: string | null = null;
 
-  tagForm = this.fb.group({
+  readonly tagForm = inject(FormBuilder).nonNullable.group({
     name: ['', Validators.required],
-    color: ['#22c55e']
+    color: ['#22c55e'],
   });
 
   ngOnInit() {
-    this.loadData();
+    this.loadTags();
   }
 
-  loadData() {
-    this.api.getTags().subscribe(t => {
-      this.tags = t;
-      this.cdr.detectChanges();
+  loadTags() {
+    this.loading.set(!this.tags().length);
+    this.loadError.set(false);
+    this.api.getTags().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: tags => {
+        this.tags.set(tags);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loadError.set(true);
+        this.loading.set(false);
+      },
     });
   }
 
-  createNewTag() {
-    this.isCreating = true;
-    this.isEditing = false;
-    this.editingId = null;
-    this.tagForm.reset({ color: '#22c55e' });
+  openEditor(tag?: MediaTag) {
+    this.editingId = tag?.id ?? null;
+    this.tagForm.reset(tag ?? {});
+    this.formError.set('');
+    this.editor().open();
   }
 
   onSubmit() {
-    if (this.tagForm.valid) {
-      if (this.isEditing && this.editingId) {
-        this.api.updateTag(this.editingId, this.tagForm.value as any).subscribe({
-          next: () => {
-            this.cancelEdit();
-            this.loadData();
-          },
-          error: (err) => this.handleError(err)
-        });
-      } else if (this.isCreating) {
-        this.api.createTag(this.tagForm.value as any).subscribe({
-          next: () => {
-            this.cancelEdit();
-            this.loadData();
-          },
-          error: (err) => this.handleError(err)
-        });
-      }
-    }
-  }
+    if (this.tagForm.invalid || this.saving()) return;
 
-  editTag(tag: any) {
-    this.isEditing = true;
-    this.isCreating = false;
-    this.editingId = tag.id;
-    this.tagForm.patchValue({
-      name: tag.name,
-      color: tag.color
+    this.saving.set(true);
+    this.formError.set('');
+    const { name, color } = this.tagForm.getRawValue();
+    const payload = { name: name.trim(), color };
+    const request = this.editingId
+      ? this.api.updateTag(this.editingId, payload)
+      : this.api.createTag(payload);
+
+    request.pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.saving.set(false)),
+    ).subscribe({
+      next: () => {
+        this.editor().close();
+        this.loadTags();
+      },
+      error: err => this.formError.set(err.error?.error?.message || 'Couldn’t save the tag.'),
     });
   }
 
-  cancelEdit() {
-    this.isEditing = false;
-    this.isCreating = false;
-    this.editingId = null;
-    this.tagForm.reset({ color: '#22c55e' });
-  }
+  async deleteTag(tag: MediaTag) {
+    const confirmed = await this.feedback.confirm(
+      `Delete tag “${tag.name}”? This will remove it from all videos and categories.`,
+    );
+    if (!confirmed || this.destroyRef.destroyed) return;
 
-  async deleteTag(event: Event, tag: any) {
-    event.stopPropagation();
-
-    if (await this.feedback.confirm(`Are you sure you want to delete tag "${tag.name}"? This will remove it from all videos and categories.`)) {
-      this.api.deleteTag(tag.id).subscribe({
-        next: () => {
-          if (this.editingId === tag.id) {
-            this.cancelEdit();
-          }
-          this.loadData();
-        },
-        error: (err) => this.handleError(err)
-      });
-    }
-  }
-
-  handleError(err: any) {
-    this.feedback.alert(err.error?.error?.message || 'Operation failed');
+    this.api.deleteTag(tag.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.loadTags(),
+      error: err => this.feedback.alert(err.error?.error?.message || 'Couldn’t delete the tag.'),
+    });
   }
 }
