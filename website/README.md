@@ -59,7 +59,7 @@ npm run assets
 
 Asset generation uses Sharp and ffmpeg-static. Generated files are committed for deployment, so builds do not regenerate video. If npm blocks ffmpeg-static’s download/install script, approve that dependency’s install script using your package manager or use an existing trusted installation. Inter and JetBrains Mono are self-hosted through Fontsource. Their SIL Open Font License notices are retained in `public/fonts/`.
 
-`PRODUCT-AUDIT.md` documents evidence and limitations for marketing claims. No root application license was found; the site does not display an invented license badge or fabricated adoption metrics.
+`PRODUCT-AUDIT.md` documents evidence and limitations for marketing claims. The application code is under the [Apache License 2.0](../LICENSE); the site does not display fabricated adoption metrics.
 
 ## Structure
 
