@@ -12,7 +12,11 @@ export function startLandingAnalytics(value?: string) {
 
   if (document.getElementById("landing-ga")) return;
   w.dataLayer ??= [];
-  w.gtag ??= function () { w.dataLayer?.push(arguments); };
+  w.gtag ??= function () {
+    // Google tag distinguishes commands from data by their Arguments object.
+    // eslint-disable-next-line prefer-rest-params
+    w.dataLayer?.push(arguments);
+  };
   w.gtag("js", new Date());
   w.gtag("config", id, { send_page_view: false });
   w.gtag("event", "page_view", {
