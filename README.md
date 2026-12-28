@@ -100,3 +100,13 @@ If you wish to run the components independently for development, check the READM
 The easiest way to get the entire ecosystem running seamlessly is using the provided Docker Compose configuration in the `infra` folder. This uses an NGINX API Gateway to serve everything on a single port (internal port 80, exposed on loopback port 9001).
 
 Read the [Infra Deployment Guide](infra/README.md) for full instructions on how to deploy this stack from scratch.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). Copyright 2025-2026 [Abhishek Verma](https://axvrma.com).
+
+You are welcome to use, change and share this code. If you redistribute it or something built from it, keep the license and the attribution in [NOTICE](NOTICE), and state what you changed. Suggested credit:
+
+> Based on [Vibes](https://github.com/axvrma/vibes) by [Abhishek Verma](https://axvrma.com)
+
+The dashboard components in `dashboard/src/app/components/ui` come from [spartan/ui](https://github.com/spartan-ng/spartan) and stay under the MIT License, included in that folder. The five sample artworks in `website/public/media` keep their CC0 dedication, and bundled fonts keep their own licenses.

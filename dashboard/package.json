@@ -10,6 +10,8 @@
     "check": "npm run build && npm test -- --watch=false && npm audit --audit-level=low"
   },
   "private": true,
+  "license": "Apache-2.0",
+  "author": "Abhishek Verma (https://axvrma.com)",
   "dependencies": {
     "@angular/animations": "22.2.4",
     "@angular/cdk": "22.2.6",
