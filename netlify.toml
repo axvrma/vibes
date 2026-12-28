@@ -14,7 +14,7 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://www.googletagmanager.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src https://*.google-analytics.com https://www.googletagmanager.com 'self' data:; media-src 'self'; font-src 'self'; connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 
 [[headers]]
   for = "/assets/*"
@@ -33,3 +33,6 @@
 
 # One page, using hash anchors: a catch-all SPA redirect is unnecessary.
 # Missing media must return a 404 rather than the application HTML.
+
+[context.production.environment]
+  VITE_GA_MEASUREMENT_ID = "G-F8KX7ZKBJT"
